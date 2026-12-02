@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbfaf7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bible">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Read the Ethiopian Bible offline, by book, chapter and verse.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Ethiopian Bible Reader</title>
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --fg: #1f1e1b;
+    --muted: #6d6a62;
+    --panel: #ffffff;
+    --line: #e4dfd3;
+    --accent: #7a4e1d;
+    --hl: #fff0b8;
+    --shadow: 0 10px 30px rgba(0,0,0,.18);
+    --size: 18px;
+  }
+  [data-theme="sepia"] {
+    --bg: #f4ecd8; --fg: #3b2f1e; --muted: #7a6a4f; --panel: #efe5cc;
+    --line: #d8c9a8; --accent: #8a5a22; --hl: #ecd38a; --shadow: 0 10px 30px rgba(60,40,10,.25);
+  }
+  [data-theme="dark"] {
+    --bg: #15151a; --fg: #e9e7e1; --muted: #9b988f; --panel: #1f1f26;
+    --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; }
+  button:hover { background: var(--panel); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* ---------- top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .topbar .ref { flex: 1; text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { font-size: 18px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+  /* ---------- reading area ---------- */
+  main { max-width: 720px; margin: 0 auto; padding: 18px 16px 120px; }
+  .chapter-title { font-size: 1.35em; font-weight: 700; margin: 6px 0 14px; color: var(--accent); }
+  .chapter-intro { color: var(--muted); font-style: italic; font-size: .92em; margin: 0 0 18px; }
+  .text { font-family: Georgia, "Times New Roman", serif; font-size: var(--size); line-height: 1.8; }
+  .text p { margin: 0 0 1em; }
+  .sec { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .95em; font-weight: 700; color: var(--accent); margin: 1.4em 0 .4em; }
+  .v { border-radius: 4px; transition: background-color .6s; }
+  .v.hl { background: var(--hl); }
+  .vn { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .62em; font-weight: 700; color: var(--accent); vertical-align: super; line-height: 0; margin: 0 .25em 0 .05em; padding: 0 1px; user-select: none; }
+  .verse-gap { display: inline; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+
+  /* ---------- chapter nav (bottom) ---------- */
+  .chapnav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 9;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
+  }
+  .chapnav .mid { display: flex; gap: 8px; align-items: center; }
+  .chapnav select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-width: 42vw; }
+  .navbtn { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px; min-height: 44px; white-space: nowrap; }
+  .navbtn:disabled { opacity: .4; cursor: default; }
+
+  /* ---------- drawer (books) ---------- */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; }
+  .drawer {
+    position: fixed; top: 0; bottom: 0; left: 0; width: min(380px, 92vw); z-index: 21;
+    background: var(--panel); box-shadow: var(--shadow); display: flex; flex-direction: column;
+  }
+  .drawer header { display: flex; gap: 8px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); }
+  .drawer header h2 { font-size: 1.05em; margin: 0; flex: 1; }
+  .goto { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .goto input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .goto .err { color: #b3261e; font-size: .85em; }
+  .drawer .list { overflow-y: auto; flex: 1; padding: 6px 0 24px; }
+  .group-label { font-size: .75em; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 14px 16px 4px; }
+  .book-item { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; border-radius: 0; padding: 10px 16px; border: none; border-bottom: 1px solid var(--line); }
+  .book-item small { color: var(--muted); }
+  .book-item.current { color: var(--accent); font-weight: 600; }
+  .chap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; padding: 12px 16px 24px; }
+  .chap-grid button { border: 1px solid var(--line); background: var(--bg); padding: 10px 0; text-align: center; }
+  .chap-grid button.current { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+  /* ---------- search ---------- */
+  .search-box { display: flex; gap: 8px; margin-bottom: 14px; }
+  .search-box input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .results-meta { color: var(--muted); font-size: .9em; margin: 8px 2px 12px; }
+  .result { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .result .r { font-weight: 600; color: var(--accent); font-size: .92em; }
+  .result .s { font-family: Georgia, serif; font-size: .95em; margin-top: 2px; }
+  mark { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+  /* ---------- settings popover ---------- */
+  .pop {
+    position: fixed; top: 52px; right: 12px; z-index: 30; width: min(300px, 92vw);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px;
+  }
+  .pop h3 { margin: 0 0 10px; font-size: .95em; }
+  .pop .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .pop select, .pop input[type=range] { max-width: 60%; }
+  .pop select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .pop .note { color: var(--muted); font-size: .82em; margin: 6px 0 0; }
+
+  /* iOS zooms the page when a field has text under 16px, so keep inputs at 16px */
+  input, select, textarea { font-size: 16px; }
+
+  @media (max-width: 600px) {
+    main { padding-left: 18px; padding-right: 18px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+    .topbar .ref { font-size: 16px; }
+    .chapnav { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+    .chapnav select { max-width: 46vw; min-height: 44px; }
+    .drawer { width: 100%; max-width: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    .drawer header { min-height: 56px; }
+    .book-item { min-height: 48px; }
+    .chap-grid button { min-height: 44px; }
+    .pop { top: calc(62px + env(safe-area-inset-top)); left: 12px; right: 12px; width: auto; }
+    .pop select, .pop input[type=range] { max-width: 55%; }
+    .search-box input { min-height: 44px; }
+    .result { min-height: 44px; }
+  }
+  @media (max-width: 360px) {
+    .chapnav .mid select { max-width: 40vw; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="icon-btn" id="btnBooks" aria-label="Books and chapters" title="Books (B)">&#9776;</button>
+  <div class="ref" id="ref">Bible</div>
+  <button class="icon-btn" id="btnSearch" aria-label="Search the text" title="Search (/)">&#128269;</button>
+  <button class="icon-btn" id="btnSettings" aria-label="Reading settings" title="Settings">Aa</button>
+</header>
+
+<main id="main" class="text" tabindex="-1"></main>
+
+<nav class="chapnav" id="chapnav" aria-label="Chapter navigation">
+  <button class="navbtn" id="btnPrev" aria-label="Previous chapter">&larr; Prev</button>
+  <div class="mid">
+    <select id="chapSelect" aria-label="Choose chapter"></select>
+  </div>
+  <button class="navbtn" id="btnNext" aria-label="Next chapter">Next &rarr;</button>
+</nav>
+
+<div id="scrim" class="scrim" hidden></div>
+
+<aside id="drawer" class="drawer" hidden aria-label="Books">
+  <header>
+    <button class="icon-btn" id="btnBack" aria-label="Back to books" hidden>&larr;</button>
+    <h2 id="drawerTitle">Books</h2>
+    <button class="icon-btn" id="btnClose" aria-label="Close">&times;</button>
+  </header>
+  <form class="goto" id="gotoForm" autocomplete="off">
+    <input id="gotoInput" type="text" placeholder="Go to, e.g. John 3:16" aria-label="Go to a reference">
+    <button type="submit">Go</button>
+  </form>
+  <div class="goto err" id="gotoErr" hidden style="border-bottom:none;padding-top:0"></div>
+  <div class="list" id="drawerList"></div>
+</aside>
+
+<div id="settings" class="pop" hidden role="dialog" aria-label="Reading settings">
+  <h3>Reading</h3>
+  <div class="row"><label for="fontSize">Text size</label><input id="fontSize" type="range" min="15" max="26" step="1"></div>
+  <div class="row"><label for="theme">Theme</label>
+    <select id="theme">
+      <option value="light">Light</option>
+      <option value="sepia">Sepia</option>
+      <option value="dark">Dark</option>
+    </select>
+  </div>
+  <p class="note">Keyboard: &larr; &rarr; change chapter, / search, B books.</p>
+</div>
+
+<script src="bible_data.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var BOOKS = window.BIBLE_DATA || [];
+  var NT = ['Matthew','Mark','Luke','John','Acts','Romans','1 Corinthians','2 Corinthians','Galatians',
+            'Ephesians','Philippians','Colossians','1 Thessalonians','2 Thessalonians','1 Timothy','2 Timothy',
+            'Titus','Philemon','Hebrews','James','1 Peter','2 Peter','1 John','2 John','3 John','Jude','Revelation'];
+  var OT = ['Genesis','Exodus','Leviticus','Numbers','Deuteronomy','Joshua','Judges','Ruth','1 Samuel','2 Samuel',
+            '1 Kings','2 Kings','1 Chronicles','2 Chronicles','Ezra','Nehemiah','Esther','Job','Psalms','Proverbs',
+            'Ecclesiastes','The Song of Songs','Isaiah','Jeremiah','Lamentations','Ezekiel','Daniel','Hosea','Joel',
+            'Amos','Obadiah','Jonah','Micah','Nahum','Habakkuk','Zephaniah','Haggai','Zechariah','Malachi'];
+
+  // group each book: OT, NT or additional (Ethiopian canon books)
+  BOOKS.forEach(function (b, i) {
+    b.index = i;
+    b.group = OT.indexOf(b.name) >= 0 ? 'ot' : (NT.indexOf(b.name) >= 0 ? 'nt' : 'add');
+    b.norm = norm(b.name);
+  });
+
+  function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, ''); }
+
+  function $(id) { return document.getElementById(id); }
+
+  function store(key, val) { try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { } return val; }
+
+  function findBook(name) {
+    var n = norm(name);
+    if (!n) return null;
+    var i;
+    for (i = 0; i < BOOKS.length; i++) if (BOOKS[i].norm === n) return BOOKS[i];
+    for (i = 0; i < BOOKS.length; i++) if (BOOKS[i].norm.indexOf(n) === 0) return BOOKS[i];
+    return null;
+  }
+
+  // ---------- routing: #/Book Name/chapter/verse ----------
+  function parseHash() {
+    var h = location.hash.replace(/^#\/?/, '');
+    if (!h) return null;
+    var parts = h.split('/').map(decodeURIComponent);
+    var b = findBook(parts[0]);
+    if (!b) return null;
+    var c = parseInt(parts[1] || '1', 10);
+    if (!(c >= 1 && c <= b.chapters.length)) c = 1;
+    var v = parseInt(parts[2] || '0', 10) || 0;
+    return { book: b, chapter: c, verse: v };
+  }
+  function hashFor(book, chapter, verse) {
+    return '#/' + encodeURIComponent(book.name) + '/' + chapter + (verse ? '/' + verse : '');
+  }
+  function go(book, chapter, verse) {
+    var h = hashFor(book, chapter, verse || 0);
+    if (location.hash === h) { render(); } else { location.hash = h; }
+  }
+  function chapterOf(book, chapter) { return book.chapters[chapter - 1]; }
+
+  var current = null;   // { book, chapter, verse }
+  var highlightTimer = null;
+
+  // ---------- reading view ----------
+  function render() {
+    var st = parseHash();
+    if (!st) {
+      var last = store('bible.last');
+      if (last) { location.replace(last); return; }
+      st = { book: findBook('Genesis') || BOOKS[0], chapter: 1, verse: 0 };
+      location.replace(hashFor(st.book, 1, 0));
+      return;
+    }
+    current = st;
+    store('bible.last', hashFor(st.book, st.chapter, 0));
+    $('ref').textContent = st.book.name + ' ' + st.chapter;
+    document.title = st.book.name + ' ' + st.chapter + ' · Ethiopian Bible';
+    showReading();
+  }
+
+  function showReading() {
+    var main = $('main');
+    main.innerHTML = '';
+    var ch = chapterOf(current.book, current.chapter);
+    var h = document.createElement('h1');
+    h.className = 'chapter-title';
+    h.textContent = current.book.name + ' ' + current.chapter;
+    main.appendChild(h);
+    if (ch.pre) {
+      var intro = document.createElement('p');
+      intro.className = 'chapter-intro';
+      intro.textContent = ch.pre;
+      main.appendChild(intro);
+    }
+    var block = document.createElement('div');
+    block.className = 'text-body';
+    var p = document.createElement('p');
+    block.appendChild(p);
+    ch.verses.forEach(function (v) {
+      if (v.h) {
+        var sec = document.createElement('h3');
+        sec.className = 'sec';
+        sec.textContent = v.h;
+        block.appendChild(sec);
+        p = document.createElement('p');
+        block.appendChild(p);
+      }
+      var span = document.createElement('span');
+      span.className = 'v';
+      span.id = 'v' + v.n;
+      var num = document.createElement('sup');
+      num.className = 'vn';
+      num.textContent = String(v.n);
+      span.appendChild(num);
+      span.appendChild(document.createTextNode(' ' + v.t + ' '));
+      p.appendChild(span);
+    });
+    if (!ch.verses.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'No verses found for this chapter.';
+      block.appendChild(e);
+    }
+    main.appendChild(block);
+    fillChapterControls();
+    window.scrollTo(0, 0);
+    if (current.verse) { focusVerse(current.verse); }
+  }
+
+  function focusVerse(n) {
+    var el = $('v' + n);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('hl');
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(function () { el.classList.remove('hl'); }, 2600);
+  }
+
+  function fillChapterControls() {
+    var b = current.book, c = current.chapter;
+    var sel = $('chapSelect');
+    sel.innerHTML = '';
+    for (var i = 1; i <= b.chapters.length; i++) {
+      var o = document.createElement('option');
+      o.value = i;
+      o.textContent = b.name + ' ' + i;
+      if (i === c) o.selected = true;
+      sel.appendChild(o);
+    }
+    $('btnPrev').disabled = (b.index === 0 && c === 1);
+    $('btnNext').disabled = (b.index === BOOKS.length - 1 && c === b.chapters.length);
+  }
+
+  function prevChapter() {
+    var b = current.book, c = current.chapter;
+    if (c > 1) return go(b, c - 1);
+    var pb = BOOKS[b.index - 1];
+    if (pb) go(pb, pb.chapters.length);
+  }
+  function nextChapter() {
+    var b = current.book, c = current.chapter;
+    if (c < b.chapters.length) return go(b, c + 1);
+    var nb = BOOKS[b.index + 1];
+    if (nb) go(nb, 1);
+  }
+
+  // ---------- drawer: books -> chapters ----------
+  var drawerMode = 'books', drawerBook = null;
+
+  function openDrawer() {
+    $('drawer').hidden = false; $('scrim').hidden = false;
+    drawerMode = 'books'; drawerBook = null;
+    renderDrawer();
+    // focus the go-to field on desktop only, so a phone keyboard does not cover the book list
+    if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+      setTimeout(function () { $('gotoInput').focus(); }, 30);
+    }
+  }
+  function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
+
+  function renderDrawer() {
+    var list = $('drawerList');
+    list.innerHTML = '';
+    $('gotoErr').hidden = true;
+    if (drawerMode === 'books') {
+      $('drawerTitle').textContent = 'Books';
+      $('btnBack').hidden = true;
+      [['ot', 'Old Testament'], ['nt', 'New Testament'], ['add', 'Additional books']].forEach(function (g) {
+        var label = document.createElement('div');
+        label.className = 'group-label';
+        label.textContent = g[1];
+        list.appendChild(label);
+        BOOKS.filter(function (b) { return b.group === g[0]; }).forEach(function (b) {
+          var btn = document.createElement('button');
+          btn.className = 'book-item' + (current && current.book === b ? ' current' : '');
+          var name = document.createElement('span'); name.textContent = b.name;
+          var cnt = document.createElement('small'); cnt.textContent = b.chapters.length + ' ch.';
+          btn.appendChild(name); btn.appendChild(cnt);
+          btn.addEventListener('click', function () { drawerMode = 'chapters'; drawerBook = b; renderDrawer(); });
+          list.appendChild(btn);
+        });
+      });
+    } else {
+      var b = drawerBook;
+      $('drawerTitle').textContent = b.name;
+      $('btnBack').hidden = false;
+      var grid = document.createElement('div');
+      grid.className = 'chap-grid';
+      for (var i = 1; i <= b.chapters.length; i++) {
+        (function (num) {
+          var btn = document.createElement('button');
+          btn.textContent = String(num);
+          btn.setAttribute('aria-label', b.name + ' chapter ' + num);
+          if (current && current.book === b && current.chapter === num) btn.className = 'current';
+          btn.addEventListener('click', function () { closeDrawer(); go(b, num); });
+          grid.appendChild(btn);
+        })(i);
+      }
+      list.appendChild(grid);
+    }
+  }
+
+  // parse "John 3:16", "1 kings 2", "ps 23", "Genesis"
+  function parseReference(text) {
+    var s = text.trim().replace(/\s+/g, ' ');
+    if (!s) return null;
+    var m = s.match(/^(.*?)\s*(\d+)?\s*(?:[:.]\s*(\d+))?$/);
+    if (!m) return null;
+    var namePart = (m[1] || '').trim();
+    var chapter = m[2] ? parseInt(m[2], 10) : 0;
+    var verse = m[3] ? parseInt(m[3], 10) : 0;
+    // "1 john 3" -> name "1 john"; "john 3" -> name "john"; a bare number belongs to the name ("1 kings")
+    if (!namePart) {
+      var mm = s.match(/^(\d+\s*[a-z][a-z ]*?)\s*(\d+)?(?:[:.]\s*(\d+))?$/i);
+      if (!mm) return null;
+      namePart = mm[1].trim(); chapter = mm[2] ? parseInt(mm[2], 10) : 0; verse = mm[3] ? parseInt(mm[3], 10) : 0;
+    }
+    var b = findBook(namePart);
+    if (!b) return null;
+    if (chapter && (chapter < 1 || chapter > b.chapters.length)) return { error: b.name + ' has ' + b.chapters.length + ' chapters' };
+    return { book: b, chapter: chapter || 1, verse: verse || 0 };
+  }
+
+  function submitGoto(e) {
+    e.preventDefault();
+    var r = parseReference($('gotoInput').value);
+    if (!r) { showErr('Book not found. Try "John 3:16".'); return; }
+    if (r.error) { showErr(r.error); return; }
+    closeDrawer();
+    go(r.book, r.chapter, r.verse);
+  }
+  function showErr(msg) { var el = $('gotoErr'); el.textContent = msg; el.hidden = false; }
+
+  // ---------- search ----------
+  var searchIndex = null;
+  function buildIndex() {
+    if (searchIndex) return searchIndex;
+    searchIndex = [];
+    BOOKS.forEach(function (b) {
+      b.chapters.forEach(function (c) {
+        c.verses.forEach(function (v) {
+          searchIndex.push({ b: b, c: c.num, n: v.n, t: v.t, lt: v.t.toLowerCase() });
+        });
+      });
+    });
+    return searchIndex;
+  }
+
+  function showSearch(query) {
+    var main = $('main');
+    main.innerHTML = '';
+    $('ref').textContent = 'Search';
+    var box = document.createElement('div');
+    box.className = 'search-box';
+    var input = document.createElement('input');
+    input.type = 'search'; input.placeholder = 'Search the text'; input.value = query || '';
+    input.setAttribute('aria-label', 'Search text');
+    box.appendChild(input);
+    main.appendChild(box);
+    var meta = document.createElement('div'); meta.className = 'results-meta'; main.appendChild(meta);
+    var list = document.createElement('div'); main.appendChild(list);
+    main.classList.remove('text'); main.classList.add('text');
+    var timer = null;
+    function run() {
+      var q = input.value.trim().toLowerCase();
+      list.innerHTML = '';
+      if (q.length < 2) { meta.textContent = 'Type at least 2 letters.'; return; }
+      var idx = buildIndex(), hits = [], total = 0;
+      for (var i = 0; i < idx.length; i++) {
+        if (idx[i].lt.indexOf(q) >= 0) { total++; if (hits.length < 200) hits.push(idx[i]); }
+      }
+      meta.textContent = total + ' verse' + (total === 1 ? '' : 's') + ' found' + (total > hits.length ? ' (showing first ' + hits.length + ')' : '');
+      hits.forEach(function (h) {
+        var btn = document.createElement('button');
+        btn.className = 'result';
+        var r = document.createElement('div'); r.className = 'r';
+        r.textContent = h.b.name + ' ' + h.c + ':' + h.n;
+        var s = document.createElement('div'); s.className = 's';
+        s.appendChild(snippet(h.t, q));
+        btn.appendChild(r); btn.appendChild(s);
+        btn.addEventListener('click', function () { go(h.b, h.c, h.n); });
+        list.appendChild(btn);
+      });
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 150); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+    run();
+    setTimeout(function () { input.focus(); }, 30);
+  }
+
+  function snippet(text, q) {
+    var frag = document.createDocumentFragment();
+    var lower = text.toLowerCase();
+    var at = lower.indexOf(q);
+    var start = Math.max(0, at - 90);
+    var end = Math.min(text.length, at + q.length + 140);
+    var part = (start > 0 ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : '');
+    var lp = part.toLowerCase(), pos = 0, idx;
+    while ((idx = lp.indexOf(q, pos)) >= 0) {
+      frag.appendChild(document.createTextNode(part.slice(pos, idx)));
+      var mk = document.createElement('mark');
+      mk.textContent = part.slice(idx, idx + q.length);
+      frag.appendChild(mk);
+      pos = idx + q.length;
+    }
+    frag.appendChild(document.createTextNode(part.slice(pos)));
+    return frag;
+  }
+
+  // ---------- settings ----------
+  function applySettings() {
+    var size = store('bible.size') || '18';
+    var theme = store('bible.theme') || 'light';
+    document.documentElement.style.setProperty('--size', size + 'px');
+    document.documentElement.setAttribute('data-theme', theme);
+    $('fontSize').value = size;
+    $('theme').value = theme;
+  }
+
+  // ---------- wiring ----------
+  function isTyping(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); }
+
+  $('btnBooks').addEventListener('click', openDrawer);
+  $('btnClose').addEventListener('click', closeDrawer);
+  $('scrim').addEventListener('click', closeDrawer);
+  $('btnBack').addEventListener('click', function () { drawerMode = 'books'; renderDrawer(); });
+  $('gotoForm').addEventListener('submit', submitGoto);
+  $('btnPrev').addEventListener('click', prevChapter);
+  $('btnNext').addEventListener('click', nextChapter);
+  $('chapSelect').addEventListener('change', function () { go(current.book, parseInt(this.value, 10)); });
+  $('btnSearch').addEventListener('click', function () { closeDrawer(); location.hash = '#/search'; });
+  $('btnSettings').addEventListener('click', function () { $('settings').hidden = !$('settings').hidden; });
+  $('fontSize').addEventListener('input', function () { store('bible.size', this.value); applySettings(); });
+  $('theme').addEventListener('change', function () { store('bible.theme', this.value); applySettings(); });
+
+  document.addEventListener('click', function (e) {
+    var s = $('settings');
+    if (!s.hidden && !s.contains(e.target) && e.target !== $('btnSettings')) s.hidden = true;
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeDrawer(); $('settings').hidden = true; return; }
+    if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') { nextChapter(); }
+    else if (e.key === 'ArrowLeft') { prevChapter(); }
+    else if (e.key === '/') { e.preventDefault(); location.hash = '#/search'; }
+    else if (e.key === 'b' || e.key === 'B') { openDrawer(); }
+  });
+
+  // swipe between chapters on touch screens
+  var touchX = null, touchY = null;
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1 || isTyping(e)) { touchX = null; return; }
+    touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (touchX === null || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && $('drawer').hidden && !/search/.test(location.hash)) {
+      if (dx < 0) nextChapter(); else prevChapter();
+    }
+  }, { passive: true });
+
+  window.addEventListener("hashchange", function () {
+    closeDrawer(); $("settings").hidden = true;
+    if (/^#\/search/.test(location.hash)) {
+      showSearch('');
+      $('chapnav').hidden = true;
+      return;
+    }
+    $('chapnav').hidden = false;
+    render();
+  });
+
+  // offline support: register the service worker when served over http(s)
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () { /* offline caching is optional */ });
+    });
+  }
+
+  applySettings();
+  if (!BOOKS.length) {
+    $('main').textContent = 'The Bible data file (bible_data.js) could not be loaded. Keep it in the same folder as index.html.';
+  } else if (/^#\/search/.test(location.hash)) {
+    $('chapnav').hidden = true;
+    showSearch('');
+  } else {
+    render();
+  }
+})();
+</script>
+</body>
+</html>
