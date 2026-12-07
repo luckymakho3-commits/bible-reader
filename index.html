@@ -120,6 +120,21 @@
   .pop select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
   .pop .note { color: var(--muted); font-size: .82em; margin: 6px 0 0; }
 
+  /* ---------- daily verses ---------- */
+  .daily-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 14px; margin-bottom: 8px; }
+  .daily-date { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .78em; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .daily-text { font-family: Georgia, "Times New Roman", serif; font-size: 1.1em; line-height: 1.7; margin: 10px 0 8px; }
+  .daily-ref { color: var(--accent); font-weight: 600; }
+  .daily-nav { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .daily-nav button { border: 1px solid var(--line); background: var(--bg); min-height: 44px; padding: 8px 12px; }
+  .daily-nav button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .daily-nav button:disabled { opacity: .4; cursor: default; }
+  .month-title { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .95em; font-weight: 700; color: var(--accent); margin: 24px 0 4px; }
+  .day-item { display: flex; gap: 12px; align-items: baseline; width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 4px; min-height: 44px; }
+  .day-item .dd { width: 56px; flex: none; color: var(--muted); font-size: .88em; }
+  .day-item .rr { font-weight: 600; }
+  .day-item.current { background: var(--hl); }
+
   /* iOS zooms the page when a field has text under 16px, so keep inputs at 16px */
   input, select, textarea { font-size: 16px; }
 
@@ -147,6 +162,7 @@
 <header class="topbar">
   <button class="icon-btn" id="btnBooks" aria-label="Books and chapters" title="Books (B)">&#9776;</button>
   <div class="ref" id="ref">Bible</div>
+  <button class="icon-btn" id="btnDaily" aria-label="Daily verses" title="Daily verses">&#128197;</button>
   <button class="icon-btn" id="btnSearch" aria-label="Search the text" title="Search (/)">&#128269;</button>
   <button class="icon-btn" id="btnSettings" aria-label="Reading settings" title="Settings">Aa</button>
 </header>
@@ -191,6 +207,7 @@
 </div>
 
 <script src="bible_data.js"></script>
+<script src="daily.js"></script>
 <script>
 (function () {
   'use strict';
@@ -341,12 +358,14 @@
   }
 
   function prevChapter() {
+    if (!current || /^#\/(daily|search)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     if (c > 1) return go(b, c - 1);
     var pb = BOOKS[b.index - 1];
     if (pb) go(pb, pb.chapters.length);
   }
   function nextChapter() {
+    if (!current || /^#\/(daily|search)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     if (c < b.chapters.length) return go(b, c + 1);
     var nb = BOOKS[b.index + 1];
@@ -516,6 +535,101 @@
     return frag;
   }
 
+  // ---------- daily verses: one verse for each day of the year ----------
+  var DAILY = window.DAILY_REFS || [];
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MLEN = [31,29,31,30,31,30,31,31,30,31,30,31];   // 29 February is included, so the list has 366 days
+  var MSTART = [];
+  (function () { var s = 0; for (var i = 0; i < 12; i++) { MSTART.push(s); s += MLEN[i]; } })();
+  var dailyIndex = null;
+
+  function todayIndex() { var now = new Date(); return MSTART[now.getMonth()] + now.getDate() - 1; }
+  function monthDay(i) {
+    for (var m = 11; m >= 0; m--) if (i >= MSTART[m]) return { m: m, d: i - MSTART[m] + 1 };
+    return { m: 0, d: 1 };
+  }
+  // "Book C:V" -> { book, chapter, verse, text }, or null when the reference is not in the data
+  function verseFor(ref) {
+    var mm = String(ref).match(/^(.*) (\d+):(\d+)$/);
+    if (!mm) return null;
+    var book = null, i, k;
+    for (i = 0; i < BOOKS.length; i++) if (BOOKS[i].name === mm[1]) { book = BOOKS[i]; break; }
+    if (!book) return null;
+    var ch = book.chapters[parseInt(mm[2], 10) - 1];
+    if (!ch) return null;
+    var vn = parseInt(mm[3], 10);
+    for (k = 0; k < ch.verses.length; k++) {
+      if (ch.verses[k].n === vn) return { book: book, chapter: ch.num, verse: vn, text: ch.verses[k].t };
+    }
+    return null;
+  }
+  function openDaily() {
+    closeDrawer(); dailyIndex = null;
+    if (location.hash === '#/daily') showDaily(); else location.hash = '#/daily';
+  }
+  function showDaily() {
+    if (dailyIndex === null) dailyIndex = todayIndex();
+    var main = $('main');
+    main.innerHTML = '';
+    $('ref').textContent = 'Daily verses';
+    document.title = 'Daily verses · Ethiopian Bible';
+    var md = monthDay(dailyIndex);
+    var ref = DAILY[dailyIndex] || '';
+    var v = verseFor(ref);
+
+    var card = document.createElement('section');
+    card.className = 'daily-card';
+    var when = document.createElement('div');
+    when.className = 'daily-date';
+    when.textContent = (dailyIndex === todayIndex() ? 'Today · ' : '') + MONTHS[md.m] + ' ' + md.d;
+    var txt = document.createElement('p');
+    txt.className = 'daily-text';
+    txt.textContent = v ? v.text : 'No verse is listed for this day.';
+    var rf = document.createElement('div');
+    rf.className = 'daily-ref';
+    rf.textContent = ref;
+    card.appendChild(when); card.appendChild(txt); card.appendChild(rf);
+
+    var nav = document.createElement('div');
+    nav.className = 'daily-nav';
+    var prev = document.createElement('button');
+    prev.textContent = '← Previous day';
+    prev.addEventListener('click', function () { dailyIndex = (dailyIndex + 365) % 366; showDaily(); });
+    var read = document.createElement('button');
+    read.className = 'primary';
+    read.textContent = 'Read in context';
+    read.disabled = !v;
+    read.addEventListener('click', function () { if (v) go(v.book, v.chapter, v.verse); });
+    var next = document.createElement('button');
+    next.textContent = 'Next day →';
+    next.addEventListener('click', function () { dailyIndex = (dailyIndex + 1) % 366; showDaily(); });
+    nav.appendChild(prev); nav.appendChild(read); nav.appendChild(next);
+    card.appendChild(nav);
+    main.appendChild(card);
+
+    for (var m = 0; m < 12; m++) {
+      var mt = document.createElement('div');
+      mt.className = 'month-title';
+      mt.textContent = MONTHS[m];
+      main.appendChild(mt);
+      for (var d = 1; d <= MLEN[m]; d++) {
+        (function (i, mo, dy) {
+          var b = document.createElement('button');
+          b.className = 'day-item' + (i === dailyIndex ? ' current' : '');
+          var dt = document.createElement('span'); dt.className = 'dd'; dt.textContent = MONTHS_SHORT[mo] + ' ' + dy;
+          var rr = document.createElement('span'); rr.className = 'rr'; rr.textContent = DAILY[i] || '';
+          b.appendChild(dt); b.appendChild(rr);
+          b.addEventListener('click', function () { dailyIndex = i; showDaily(); window.scrollTo(0, 0); });
+          main.appendChild(b);
+        })(MSTART[m] + d - 1, m, d);
+      }
+    }
+    fillChapterControlsHidden();
+    window.scrollTo(0, 0);
+  }
+  function fillChapterControlsHidden() { $('chapnav').hidden = true; }
+
   // ---------- settings ----------
   function applySettings() {
     var size = store('bible.size') || '18';
@@ -538,6 +652,7 @@
   $('btnNext').addEventListener('click', nextChapter);
   $('chapSelect').addEventListener('change', function () { go(current.book, parseInt(this.value, 10)); });
   $('btnSearch').addEventListener('click', function () { closeDrawer(); location.hash = '#/search'; });
+  $('btnDaily').addEventListener('click', openDaily);
   $('btnSettings').addEventListener('click', function () { $('settings').hidden = !$('settings').hidden; });
   $('fontSize').addEventListener('input', function () { store('bible.size', this.value); applySettings(); });
   $('theme').addEventListener('change', function () { store('bible.theme', this.value); applySettings(); });
@@ -566,13 +681,18 @@
     if (touchX === null || !e.changedTouches.length) return;
     var dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
     touchX = null;
-    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && $('drawer').hidden && !/search/.test(location.hash)) {
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && $('drawer').hidden && !/search|daily/.test(location.hash)) {
       if (dx < 0) nextChapter(); else prevChapter();
     }
   }, { passive: true });
 
   window.addEventListener("hashchange", function () {
     closeDrawer(); $("settings").hidden = true;
+    if (/^#\/daily/.test(location.hash)) {
+      $('chapnav').hidden = true;
+      showDaily();
+      return;
+    }
     if (/^#\/search/.test(location.hash)) {
       showSearch('');
       $('chapnav').hidden = true;
@@ -592,6 +712,9 @@
   applySettings();
   if (!BOOKS.length) {
     $('main').textContent = 'The Bible data file (bible_data.js) could not be loaded. Keep it in the same folder as index.html.';
+  } else if (/^#\/daily/.test(location.hash)) {
+    $('chapnav').hidden = true;
+    showDaily();
   } else if (/^#\/search/.test(location.hash)) {
     $('chapnav').hidden = true;
     showSearch('');
