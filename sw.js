@@ -1,5 +1,5 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v3';
+const CACHE = 'bible-reader-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,13 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    // 'reload' bypasses the browser's HTTP cache, so the copies stored here are the newest files on the server
+    caches.open(CACHE)
+      .then((cache) => Promise.all(ASSETS.map((url) => fetch(new Request(url, { cache: 'reload' })).then((res) => {
+        if (!res.ok) throw new Error('failed to cache ' + url);
+        return cache.put(url, res);
+      }))))
+      .then(() => self.skipWaiting())
   );
 });
 
