@@ -373,11 +373,13 @@
   }
 
   // ---------- drawer: books -> chapters ----------
-  var drawerMode = 'books', drawerBook = null;
+  // modes: 'menu' (top level) -> 'group' (one testament or Additional books) -> 'chapters' (one book)
+  var drawerMode = 'menu', drawerBook = null, drawerGroup = null;
+  var GROUP_NAMES = { ot: 'Old Testament', nt: 'New Testament', add: 'Additional books' };
 
   function openDrawer() {
     $('drawer').hidden = false; $('scrim').hidden = false;
-    drawerMode = 'books'; drawerBook = null;
+    drawerMode = 'menu'; drawerBook = null; drawerGroup = null;
     renderDrawer();
     // focus the go-to field on desktop only, so a phone keyboard does not cover the book list
     if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
@@ -390,23 +392,33 @@
     var list = $('drawerList');
     list.innerHTML = '';
     $('gotoErr').hidden = true;
-    if (drawerMode === 'books') {
-      $('drawerTitle').textContent = 'Books';
+    function menuButton(text, count, onClick) {
+      var btn = document.createElement('button');
+      btn.className = 'book-item';
+      var name = document.createElement('span'); name.textContent = text;
+      btn.appendChild(name);
+      if (count) { var cnt = document.createElement('small'); cnt.textContent = count; btn.appendChild(cnt); }
+      btn.addEventListener('click', onClick);
+      list.appendChild(btn);
+    }
+    if (drawerMode === 'menu') {
+      $('drawerTitle').textContent = 'Menu';
       $('btnBack').hidden = true;
-      [['ot', 'Old Testament'], ['nt', 'New Testament'], ['add', 'Additional books']].forEach(function (g) {
-        var label = document.createElement('div');
-        label.className = 'group-label';
-        label.textContent = g[1];
-        list.appendChild(label);
-        BOOKS.filter(function (b) { return b.group === g[0]; }).forEach(function (b) {
-          var btn = document.createElement('button');
-          btn.className = 'book-item' + (current && current.book === b ? ' current' : '');
-          var name = document.createElement('span'); name.textContent = b.name;
-          var cnt = document.createElement('small'); cnt.textContent = b.chapters.length + ' ch.';
-          btn.appendChild(name); btn.appendChild(cnt);
-          btn.addEventListener('click', function () { drawerMode = 'chapters'; drawerBook = b; renderDrawer(); });
-          list.appendChild(btn);
-        });
+      menuButton('Old Testament', null, function () { drawerMode = 'group'; drawerGroup = 'ot'; renderDrawer(); });
+      menuButton('New Testament', null, function () { drawerMode = 'group'; drawerGroup = 'nt'; renderDrawer(); });
+      menuButton('Additional books', null, function () { drawerMode = 'group'; drawerGroup = 'add'; renderDrawer(); });
+      menuButton('Daily verses', null, function () { closeDrawer(); openDaily(); });
+    } else if (drawerMode === 'group') {
+      $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
+      $('btnBack').hidden = false;
+      BOOKS.filter(function (b) { return b.group === drawerGroup; }).forEach(function (b) {
+        var btn = document.createElement('button');
+        btn.className = 'book-item' + (current && current.book === b ? ' current' : '');
+        var name = document.createElement('span'); name.textContent = b.name;
+        var cnt = document.createElement('small'); cnt.textContent = b.chapters.length + ' ch.';
+        btn.appendChild(name); btn.appendChild(cnt);
+        btn.addEventListener('click', function () { drawerMode = 'chapters'; drawerBook = b; renderDrawer(); });
+        list.appendChild(btn);
       });
     } else {
       var b = drawerBook;
@@ -646,7 +658,11 @@
   $('btnBooks').addEventListener('click', openDrawer);
   $('btnClose').addEventListener('click', closeDrawer);
   $('scrim').addEventListener('click', closeDrawer);
-  $('btnBack').addEventListener('click', function () { drawerMode = 'books'; renderDrawer(); });
+  $('btnBack').addEventListener('click', function () {
+    if (drawerMode === 'chapters') { drawerMode = 'group'; drawerBook = null; }
+    else { drawerMode = 'menu'; drawerGroup = null; }
+    renderDrawer();
+  });
   $('gotoForm').addEventListener('submit', submitGoto);
   $('btnPrev').addEventListener('click', prevChapter);
   $('btnNext').addEventListener('click', nextChapter);
