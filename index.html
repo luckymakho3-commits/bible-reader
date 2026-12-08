@@ -24,14 +24,15 @@
     --hl: #fff0b8;
     --shadow: 0 10px 30px rgba(0,0,0,.18);
     --size: 18px;
+    --uhl: #ffe9a0;
   }
   [data-theme="sepia"] {
     --bg: #f4ecd8; --fg: #3b2f1e; --muted: #7a6a4f; --panel: #efe5cc;
-    --line: #d8c9a8; --accent: #8a5a22; --hl: #ecd38a; --shadow: 0 10px 30px rgba(60,40,10,.25);
+    --line: #d8c9a8; --accent: #8a5a22; --hl: #ecd38a; --shadow: 0 10px 30px rgba(60,40,10,.25); --uhl: #e6cb85;
   }
   [data-theme="dark"] {
     --bg: #15151a; --fg: #e9e7e1; --muted: #9b988f; --panel: #1f1f26;
-    --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6);
+    --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6); --uhl: #55471f;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
@@ -135,6 +136,17 @@
   .day-item .rr { font-weight: 600; }
   .day-item.current { background: var(--hl); }
 
+  /* ---------- verse highlights and the verse menu ---------- */
+  .v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .v.uh { background: var(--uhl); border-radius: 4px; }
+  .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-card { width: min(480px, 100vw); background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .sheet-title { font-weight: 700; color: var(--accent); padding: 4px 6px; }
+  .sheet-quote { font-family: Georgia, "Times New Roman", serif; font-size: .95em; color: var(--muted); padding: 2px 6px 8px; max-height: 6em; overflow: hidden; }
+  .sheet-card button { display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--line); border-radius: 0; min-height: 48px; padding: 10px 6px; font-size: 1.02em; }
+  .sheet-card button.cancel { color: var(--muted); text-align: center; }
+  .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; z-index: 50; font-size: .92em; box-shadow: var(--shadow); max-width: 90vw; text-align: center; }
+
   /* ---------- notes pad ---------- */
   .notes-top { margin: 4px 0 14px; }
   .add-note { border: 1px solid var(--accent); background: var(--accent); color: var(--bg); min-height: 44px; padding: 8px 14px; border-radius: 10px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -218,6 +230,19 @@
   </div>
   <p class="note">Keyboard: &larr; &rarr; change chapter, / search, B books.</p>
 </div>
+
+<div id="verseSheet" class="sheet" hidden role="dialog" aria-label="Verse actions">
+  <div class="sheet-card">
+    <div class="sheet-title" id="verseSheetTitle"></div>
+    <div class="sheet-quote" id="verseSheetText"></div>
+    <button id="vaHighlight">Highlight</button>
+    <button id="vaCopy">Copy</button>
+    <button id="vaNote">Note</button>
+    <button id="vaShare">Share</button>
+    <button id="vaCancel" class="cancel">Cancel</button>
+  </div>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
 
 <script src="bible_data.js"></script>
 <script src="daily.js"></script>
@@ -315,6 +340,7 @@
     block.className = 'text-body';
     var p = document.createElement('p');
     block.appendChild(p);
+    var hl = loadHighlights();
     ch.verses.forEach(function (v) {
       if (v.h) {
         var sec = document.createElement('h3');
@@ -327,6 +353,8 @@
       var span = document.createElement('span');
       span.className = 'v';
       span.id = 'v' + v.n;
+      span.setAttribute('data-n', v.n);
+      if (hl[verseKey(current.book, current.chapter, v.n)]) span.classList.add('uh');
       var num = document.createElement('sup');
       num.className = 'vn';
       num.textContent = String(v.n);
@@ -656,6 +684,108 @@
   }
   function fillChapterControlsHidden() { $('chapnav').hidden = true; }
 
+  // ---------- verse menu: long-press a verse for highlight, copy, note, share ----------
+  var HL_KEY = 'bible.highlights';   // { "Book|chapter|verse": 1 }
+  var sheetVerse = null;
+  var pressTimer = null, pressX = 0, pressY = 0, pressEl = null;
+
+  function loadHighlights() { try { return JSON.parse(store(HL_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function verseKey(book, chapter, n) { return book.name + '|' + chapter + '|' + n; }
+  function setHighlight(key, on) {
+    var h = loadHighlights();
+    if (on) h[key] = 1; else delete h[key];
+    store(HL_KEY, JSON.stringify(h));
+  }
+  function fallbackCopy(s) {
+    var t = document.createElement('textarea');
+    t.value = s; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+    document.body.removeChild(t);
+    return ok;
+  }
+  function copyText(s) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(s).then(function () { return true; }, function () { return fallbackCopy(s); });
+    }
+    return Promise.resolve(fallbackCopy(s));
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $('toast'); el.textContent = msg; el.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 1800);
+  }
+  function openVerseSheet(el) {
+    var n = parseInt(el.getAttribute('data-n'), 10);
+    var ch = chapterOf(current.book, current.chapter);
+    var v = null;
+    for (var i = 0; i < ch.verses.length; i++) if (ch.verses[i].n === n) v = ch.verses[i];
+    if (!v) return;
+    var ref = current.book.name + ' ' + current.chapter + ':' + n;
+    var key = verseKey(current.book, current.chapter, n);
+    sheetVerse = { ref: ref, text: v.t, key: key, n: n };
+    $('verseSheetTitle').textContent = ref;
+    $('verseSheetText').textContent = v.t;
+    $('vaHighlight').textContent = loadHighlights()[key] ? 'Remove highlight' : 'Highlight';
+    $('verseSheet').hidden = false;
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+  function closeSheet() { $('verseSheet').hidden = true; sheetVerse = null; }
+
+  $('vaHighlight').addEventListener('click', function () {
+    if (!sheetVerse) return;
+    var on = !loadHighlights()[sheetVerse.key];
+    setHighlight(sheetVerse.key, on);
+    var el = $('v' + sheetVerse.n); if (el) el.classList.toggle('uh', on);
+    closeSheet();
+    toast(on ? 'Verse highlighted' : 'Highlight removed');
+  });
+  $('vaCopy').addEventListener('click', function () {
+    if (!sheetVerse) return;
+    var s = sheetVerse.ref + '\n' + sheetVerse.text;
+    closeSheet();
+    copyText(s).then(function (ok) { toast(ok ? 'Verse copied' : 'Could not copy on this device'); });
+  });
+  $('vaNote').addEventListener('click', function () {
+    if (!sheetVerse) return;
+    var now = Date.now();
+    var note = { id: newNoteId(), body: sheetVerse.ref + '\n"' + sheetVerse.text + '"\n\n', created: now, updated: now };
+    var all = loadNotes(); all.unshift(note);
+    var ok = saveNotes(all);
+    closeSheet();
+    if (!ok) { toast('Could not save the note: storage is full or blocked'); return; }
+    location.hash = '#/notes/' + note.id;
+  });
+  $('vaShare').addEventListener('click', function () {
+    if (!sheetVerse) return;
+    var sv = sheetVerse;
+    closeSheet();
+    var text = sv.ref + '\n' + sv.text;
+    if (navigator.share) {
+      navigator.share({ title: sv.ref, text: text, url: location.href }).catch(function () { });
+    } else {
+      copyText(text).then(function (ok) { toast(ok ? 'Sharing is not available here, so the verse was copied' : 'Could not share on this device'); });
+    }
+  });
+  $('vaCancel').addEventListener('click', closeSheet);
+  $('verseSheet').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
+
+  var mainEl = $('main');
+  mainEl.addEventListener('pointerdown', function (e) {
+    var el = e.target.closest ? e.target.closest('.v') : null;
+    if (!el || !el.hasAttribute('data-n')) return;
+    pressX = e.clientX; pressY = e.clientY; pressEl = el;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () { pressTimer = null; openVerseSheet(pressEl); }, 500);
+  });
+  mainEl.addEventListener('pointermove', function (e) {
+    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) { clearTimeout(pressTimer); pressTimer = null; }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
+    mainEl.addEventListener(t, function () { clearTimeout(pressTimer); pressTimer = null; });
+  });
+  mainEl.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.v')) e.preventDefault(); });
+
   // ---------- notes pad: many notes, saved on this device as you type ----------
   // each note: { id, body, created, updated }; kept in localStorage under 'bible.notes'
   var openNoteId = null;
@@ -854,7 +984,7 @@
 
   window.addEventListener("hashchange", function () {
     closeDrawer(); $("settings").hidden = true;
-    leaveNote();
+    leaveNote(); closeSheet();
     if (/^#\/notes/.test(location.hash)) {
       routeNotes();
       return;
