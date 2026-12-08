@@ -239,6 +239,9 @@
     <button id="vaCopy">Copy</button>
     <button id="vaNote">Note</button>
     <button id="vaShare">Share</button>
+    <button id="vaNKJV">Read in NKJV (BibleGateway)</button>
+    <button id="vaNIV">Read in NIV (BibleGateway)</button>
+    <button id="vaNLT">Read in NLT (BibleGateway)</button>
     <button id="vaCancel" class="cancel">Cancel</button>
   </div>
 </div>
@@ -723,7 +726,10 @@
     if (!v) return;
     var ref = current.book.name + ' ' + current.chapter + ':' + n;
     var key = verseKey(current.book, current.chapter, n);
-    sheetVerse = { ref: ref, text: v.t, key: key, n: n };
+    sheetVerse = { ref: ref, text: v.t, key: key, n: n, book: current.book, chapter: current.chapter };
+    // BibleGateway only carries the standard Protestant/Catholic books, so hide the links for the Ethiopian-only books
+    var canCompare = current.book.group !== 'add';
+    ['NKJV', 'NIV', 'NLT'].forEach(function (ver) { $('va' + ver).hidden = !canCompare; });
     $('verseSheetTitle').textContent = ref;
     $('verseSheetText').textContent = v.t;
     $('vaHighlight').textContent = loadHighlights()[key] ? 'Remove highlight' : 'Highlight';
@@ -766,6 +772,15 @@
     } else {
       copyText(text).then(function (ok) { toast(ok ? 'Sharing is not available here, so the verse was copied' : 'Could not share on this device'); });
     }
+  });
+  ['NKJV', 'NIV', 'NLT'].forEach(function (ver) {
+    $('va' + ver).addEventListener('click', function () {
+      if (!sheetVerse) return;
+      var url = 'https://www.biblegateway.com/passage/?search=' +
+        encodeURIComponent(sheetVerse.book.name + ' ' + sheetVerse.chapter + ':' + sheetVerse.n) + '&version=' + ver;
+      closeSheet();
+      window.open(url, '_blank', 'noopener');
+    });
   });
   $('vaCancel').addEventListener('click', closeSheet);
   $('verseSheet').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
