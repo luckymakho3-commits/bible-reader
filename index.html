@@ -135,6 +135,19 @@
   .day-item .rr { font-weight: 600; }
   .day-item.current { background: var(--hl); }
 
+  /* ---------- notes pad ---------- */
+  .notes-top { margin: 4px 0 14px; }
+  .add-note { border: 1px solid var(--accent); background: var(--accent); color: var(--bg); min-height: 44px; padding: 8px 14px; border-radius: 10px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .note-item { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .note-item .note-title { font-weight: 600; font-size: 1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-item .note-snip { color: var(--muted); font-size: .9em; margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .note-meta { color: var(--muted); font-size: .78em; margin-top: 4px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .note-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .note-bar .note-status { flex: 1; text-align: center; color: var(--muted); font-size: .85em; }
+  .note-bar button { border: 1px solid var(--line); background: var(--panel); min-height: 44px; }
+  .note-bar button.danger { color: #b3261e; }
+  .note-area { display: block; width: 100%; min-height: 55vh; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); padding: 12px 14px; font-family: Georgia, "Times New Roman", serif; font-size: var(--size); line-height: 1.7; resize: vertical; }
+
   /* iOS zooms the page when a field has text under 16px, so keep inputs at 16px */
   input, select, textarea { font-size: 16px; }
 
@@ -358,14 +371,14 @@
   }
 
   function prevChapter() {
-    if (!current || /^#\/(daily|search)/.test(location.hash)) return;
+    if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     if (c > 1) return go(b, c - 1);
     var pb = BOOKS[b.index - 1];
     if (pb) go(pb, pb.chapters.length);
   }
   function nextChapter() {
-    if (!current || /^#\/(daily|search)/.test(location.hash)) return;
+    if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     if (c < b.chapters.length) return go(b, c + 1);
     var nb = BOOKS[b.index + 1];
@@ -408,6 +421,7 @@
       menuButton('New Testament', null, function () { drawerMode = 'group'; drawerGroup = 'nt'; renderDrawer(); });
       menuButton('Additional books', null, function () { drawerMode = 'group'; drawerGroup = 'add'; renderDrawer(); });
       menuButton('Daily verses', null, function () { closeDrawer(); openDaily(); });
+      menuButton('Notes', null, openNotes);
     } else if (drawerMode === 'group') {
       $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
       $('btnBack').hidden = false;
@@ -642,6 +656,142 @@
   }
   function fillChapterControlsHidden() { $('chapnav').hidden = true; }
 
+  // ---------- notes pad: many notes, saved on this device as you type ----------
+  // each note: { id, body, created, updated }; kept in localStorage under 'bible.notes'
+  var openNoteId = null;
+
+  function loadNotes() {
+    try { var a = JSON.parse(store('bible.notes') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function saveNotes(list) {
+    try { localStorage.setItem('bible.notes', JSON.stringify(list)); return true; } catch (e) { return false; }
+  }
+  function updateNote(id, fn) {
+    var all = loadNotes();
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) { fn(all[i]); break; }
+    return saveNotes(all);
+  }
+  function newNoteId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function fmtDate(ms) {
+    var d = new Date(ms);
+    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' +
+           d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  function noteTitle(n) {
+    var lines = String(n.body || '').split('\n');
+    for (var i = 0; i < lines.length; i++) if (lines[i].trim()) return lines[i].trim().slice(0, 60);
+    return 'Untitled note';
+  }
+  // a note left completely empty is not kept
+  function leaveNote() {
+    if (!openNoteId) return;
+    var id = openNoteId; openNoteId = null;
+    var all = loadNotes();
+    var kept = all.filter(function (x) { return !(x.id === id && !String(x.body || '').trim()); });
+    if (kept.length !== all.length) saveNotes(kept);
+  }
+  function openNotes() {
+    closeDrawer();
+    if (location.hash === '#/notes') showNotesList(); else location.hash = '#/notes';
+  }
+  function routeNotes() {
+    var m = location.hash.match(/^#\/notes\/(.+)$/);
+    $('chapnav').hidden = true;
+    if (m) { openNoteId = decodeURIComponent(m[1]); showNote(openNoteId); } else { showNotesList(); }
+  }
+
+  function showNotesList() {
+    var main = $('main');
+    main.innerHTML = '';
+    $('ref').textContent = 'Notes';
+    document.title = 'Notes · Ethiopian Bible';
+    var top = document.createElement('div');
+    top.className = 'notes-top';
+    var add = document.createElement('button');
+    add.className = 'add-note';
+    add.textContent = '+ New note';
+    add.addEventListener('click', function () {
+      var now = Date.now();
+      var all = loadNotes();
+      all.unshift({ id: newNoteId(), body: '', created: now, updated: now });
+      saveNotes(all);
+      location.hash = '#/notes/' + all[0].id;
+    });
+    top.appendChild(add);
+    main.appendChild(top);
+
+    var list = loadNotes().sort(function (a, b) { return b.updated - a.updated; });
+    if (!list.length) {
+      var e = document.createElement('p');
+      e.className = 'empty';
+      e.textContent = 'No notes yet. Tap "+ New note" to start one.';
+      main.appendChild(e);
+    }
+    list.forEach(function (n) {
+      var b = document.createElement('button');
+      b.className = 'note-item';
+      var t = document.createElement('div'); t.className = 'note-title'; t.textContent = noteTitle(n);
+      var s = document.createElement('div'); s.className = 'note-snip';
+      s.textContent = String(n.body || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      var m = document.createElement('div'); m.className = 'note-meta'; m.textContent = fmtDate(n.updated);
+      b.appendChild(t); b.appendChild(s); b.appendChild(m);
+      b.addEventListener('click', function () { location.hash = '#/notes/' + n.id; });
+      main.appendChild(b);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function showNote(id) {
+    var note = loadNotes().filter(function (x) { return x.id === id; })[0];
+    if (!note) { openNoteId = null; location.hash = '#/notes'; return; }
+    var main = $('main');
+    main.innerHTML = '';
+    $('ref').textContent = 'Note';
+    document.title = 'Note · Ethiopian Bible';
+
+    var bar = document.createElement('div');
+    bar.className = 'note-bar';
+    var back = document.createElement('button');
+    back.textContent = '← Notes';
+    back.setAttribute('aria-label', 'Back to all notes');
+    var status = document.createElement('span');
+    status.className = 'note-status';
+    status.setAttribute('aria-live', 'polite');
+    status.textContent = 'Saved';
+    var del = document.createElement('button');
+    del.className = 'danger';
+    del.textContent = 'Delete';
+    bar.appendChild(back); bar.appendChild(status); bar.appendChild(del);
+
+    var area = document.createElement('textarea');
+    area.className = 'note-area';
+    area.value = note.body || '';
+    area.placeholder = 'Write your note…';
+    area.setAttribute('aria-label', 'Note text');
+    var meta = document.createElement('div');
+    meta.className = 'note-meta';
+    meta.textContent = 'Created ' + fmtDate(note.created) + ' · Last saved ' + fmtDate(note.updated);
+
+    main.appendChild(bar); main.appendChild(area); main.appendChild(meta);
+
+    // every keystroke is saved straight away
+    area.addEventListener('input', function () {
+      var now = Date.now();
+      var ok = updateNote(note.id, function (n) { n.body = area.value; n.updated = now; });
+      status.textContent = ok ? 'Saved' : 'Not saved: storage is full or blocked';
+      meta.textContent = 'Created ' + fmtDate(note.created) + ' · Last saved ' + fmtDate(now);
+    });
+    back.addEventListener('click', function () { leaveNote(); location.hash = '#/notes'; });
+    del.addEventListener('click', function () {
+      if (!window.confirm('Delete this note? This cannot be undone.')) return;
+      saveNotes(loadNotes().filter(function (x) { return x.id !== note.id; }));
+      openNoteId = null;
+      location.hash = '#/notes';
+    });
+    window.scrollTo(0, 0);
+    setTimeout(function () { area.focus(); }, 30);
+  }
+
   // ---------- settings ----------
   function applySettings() {
     var size = store('bible.size') || '18';
@@ -697,13 +847,18 @@
     if (touchX === null || !e.changedTouches.length) return;
     var dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
     touchX = null;
-    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && $('drawer').hidden && !/search|daily/.test(location.hash)) {
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 50 && $('drawer').hidden && !/search|daily|notes/.test(location.hash)) {
       if (dx < 0) nextChapter(); else prevChapter();
     }
   }, { passive: true });
 
   window.addEventListener("hashchange", function () {
     closeDrawer(); $("settings").hidden = true;
+    leaveNote();
+    if (/^#\/notes/.test(location.hash)) {
+      routeNotes();
+      return;
+    }
     if (/^#\/daily/.test(location.hash)) {
       $('chapnav').hidden = true;
       showDaily();
@@ -734,6 +889,8 @@
   } else if (/^#\/search/.test(location.hash)) {
     $('chapnav').hidden = true;
     showSearch('');
+  } else if (/^#\/notes/.test(location.hash)) {
+    routeNotes();
   } else {
     render();
   }
