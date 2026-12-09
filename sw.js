@@ -1,5 +1,5 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v16';
+const CACHE = 'bible-reader-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -7,9 +7,9 @@ const ASSETS = [
   './daily.js',
   './red_letters.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/icon-192-v17.png',
+  './icons/icon-512-v17.png',
+  './icons/apple-touch-icon-v17.png'
 ];
 
 self.addEventListener('install', (event) => {
