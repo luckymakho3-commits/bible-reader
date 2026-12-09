@@ -195,6 +195,12 @@
   @media (max-width: 360px) {
     .chapnav .mid select { max-width: 40vw; }
   }
+  /* home: three choices to read from */
+  .home { padding: 24px 16px 40px; display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin: 0 auto; }
+  .home h1 { font-size: 22px; text-align: center; margin: 8px 0 10px; color: var(--fg); }
+  .home-choice { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 68px; padding: 18px 20px; font-size: 18px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; text-align: left; }
+  .home-choice small { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  #ref.tappable { cursor: pointer; }
   /* startup cover: shown briefly on launch, then fades away (tap to skip) */
   #splash { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: #0b1f5c; transition: opacity .6s ease; cursor: pointer; }
   #splash img { width: min(100vw, 100vh); height: min(100vw, 100vh); object-fit: cover; }
@@ -343,6 +349,39 @@
 
   var current = null;   // { book, chapter, verse }
   var highlightTimer = null;
+
+  // ---------- home: the three ways in ----------
+  function showHome() {
+    current = null;
+    $('chapnav').hidden = true;
+    $('ref').textContent = 'Ethiopian Bible';
+    document.title = 'Ethiopian Bible';
+    var main = $('main');
+    main.innerHTML = '';
+    var wrap = document.createElement('div');
+    wrap.className = 'home';
+    var h = document.createElement('h1');
+    h.textContent = 'What would you like to read?';
+    wrap.appendChild(h);
+    [['ot', 'Old Testament'], ['nt', 'New Testament'], ['add', 'Additional books']].forEach(function (p) {
+      var count = BOOKS.filter(function (b) { return b.group === p[0]; }).length;
+      var btn = document.createElement('button');
+      btn.className = 'home-choice';
+      var t = document.createElement('span'); t.textContent = p[1];
+      var s = document.createElement('small'); s.textContent = count + ' books';
+      btn.appendChild(t); btn.appendChild(s);
+      btn.addEventListener('click', function () { openGroup(p[0]); });
+      wrap.appendChild(btn);
+    });
+    main.appendChild(wrap);
+    main.scrollTop = 0;
+  }
+  function openGroup(group) {
+    openDrawer();
+    drawerMode = 'group';
+    drawerGroup = group;
+    renderDrawer();
+  }
 
   // ---------- reading view ----------
   function render() {
@@ -1001,6 +1040,8 @@
   function isTyping(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); }
 
   $('btnBooks').addEventListener('click', openDrawer);
+  $('ref').classList.add('tappable');
+  $('ref').addEventListener('click', function () { location.hash = '#/home'; });
   $('btnClose').addEventListener('click', closeDrawer);
   $('scrim').addEventListener('click', closeDrawer);
   $('btnBack').addEventListener('click', function () {
@@ -1064,6 +1105,10 @@
       $('chapnav').hidden = true;
       return;
     }
+    if (/^#\/home/.test(location.hash) || location.hash === '' || location.hash === '#') {
+      showHome();
+      return;
+    }
     $('chapnav').hidden = false;
     render();
   });
@@ -1086,6 +1131,8 @@
     showSearch('');
   } else if (/^#\/notes/.test(location.hash)) {
     routeNotes();
+  } else if (location.hash === '' || location.hash === '#' || /^#\/home/.test(location.hash)) {
+    showHome();
   } else {
     render();
   }
