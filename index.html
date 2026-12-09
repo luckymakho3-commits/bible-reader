@@ -124,7 +124,10 @@
   .pop .note { color: var(--muted); font-size: .82em; margin: 6px 0 0; }
 
   /* ---------- daily verses ---------- */
-  .daily-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 14px; margin-bottom: 8px; }
+  .daily-card { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 14px; margin-bottom: 8px; }
+  .daily-card > * { position: relative; z-index: 1; }
+  .daily-bg { position: absolute !important; inset: 0; z-index: 0 !important; background-size: cover; background-position: center; }
+  .daily-bg::after { content: ""; position: absolute; inset: 0; background: var(--panel); opacity: .55; }
   .daily-date { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .78em; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .daily-text { font-family: Georgia, "Times New Roman", serif; font-size: 1.1em; line-height: 1.7; margin: 10px 0 8px; }
   .daily-ref { color: var(--accent); font-weight: 600; }
@@ -736,6 +739,11 @@
     var rf = document.createElement('div');
     rf.className = 'daily-ref';
     rf.textContent = ref;
+    // a different background each day: stepping by 7 through 10 images never repeats a picture on consecutive days
+    var bg = document.createElement('div');
+    bg.className = 'daily-bg';
+    bg.style.backgroundImage = "url('daily-bg/bg-" + (((dailyIndex * 7) % 10) + 1) + ".svg')";
+    card.appendChild(bg);
     card.appendChild(when); card.appendChild(txt); card.appendChild(rf);
 
     var nav = document.createElement('div');

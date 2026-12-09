@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="g" cx="0.5" cy="0.9" r="0.9"><stop offset="0" stop-color="#ffd976"/><stop offset="0.5" stop-color="#c58b2a"/><stop offset="1" stop-color="#3a2a0c"/></radialGradient></defs><rect width="800" height="600" fill="url(#g)"/><path d="M400 540 L-60 -40 L0 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L0 -40 L60 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L60 -40 L120 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L120 -40 L180 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L180 -40 L240 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L240 -40 L300 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L300 -40 L360 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L360 -40 L420 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L420 -40 L480 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L480 -40 L540 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L540 -40 L600 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L600 -40 L660 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L660 -40 L720 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L720 -40 L780 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L780 -40 L840 -40 Z" fill="#fff6d0" opacity="0.08"/>
+<path d="M400 540 L840 -40 L900 -40 Z" fill="#fff6d0" opacity="0.08"/></svg>
