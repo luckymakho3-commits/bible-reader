@@ -139,13 +139,25 @@
   /* ---------- verse highlights and the verse menu ---------- */
   .v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .v.uh { background: var(--uhl); border-radius: 4px; }
-  .sheet { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
-  .sheet-card { width: min(480px, 100vw); background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .sheet-title { font-weight: 700; color: var(--accent); padding: 4px 6px; }
-  .sheet-quote { font-family: Georgia, "Times New Roman", serif; font-size: .95em; color: var(--muted); padding: 2px 6px 8px; max-height: 6em; overflow: hidden; }
-  .sheet-card button { display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--line); border-radius: 0; min-height: 48px; padding: 10px 6px; font-size: 1.02em; }
-  .sheet-card button.cancel { color: var(--muted); text-align: center; }
-  .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; z-index: 50; font-size: .92em; box-shadow: var(--shadow); max-width: 90vw; text-align: center; }
+  /* verse menu: a thin bar across the bottom, just above the chapter bar; tapping outside closes it */
+  .sheet { position: fixed; inset: 0; z-index: 40; background: transparent; }
+  .sheet-card {
+    position: fixed; left: 0; right: 0; bottom: calc(68px + env(safe-area-inset-bottom));
+    background: var(--panel); border-top: 1px solid var(--line); box-shadow: var(--shadow);
+    padding: 6px 8px 8px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 6px; }
+  .sheet-title { font-weight: 700; color: var(--accent); font-size: .9em; }
+  .sheet-card .x { min-width: 32px; min-height: 32px; padding: 0 6px; color: var(--muted); border: none; font-size: 1.1em; }
+  .sheet-actions { display: flex; gap: 6px; }
+  .sheet-actions button, .sheet-tr button {
+    flex: 1; min-height: 40px; padding: 6px 4px; border: 1px solid var(--line); background: var(--bg);
+    border-radius: 10px; font-size: .95em; text-align: center; white-space: nowrap;
+  }
+  .sheet-tr { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .sheet-tr .lbl { color: var(--muted); font-size: .78em; padding: 0 4px; white-space: nowrap; }
+  .sheet-tr button { min-height: 32px; font-size: .82em; padding: 4px 2px; }
+  .toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 999px; z-index: 50; font-size: .92em; box-shadow: var(--shadow); max-width: 90vw; text-align: center; }
 
   /* ---------- notes pad ---------- */
   .notes-top { margin: 4px 0 14px; }
@@ -233,16 +245,22 @@
 
 <div id="verseSheet" class="sheet" hidden role="dialog" aria-label="Verse actions">
   <div class="sheet-card">
-    <div class="sheet-title" id="verseSheetTitle"></div>
-    <div class="sheet-quote" id="verseSheetText"></div>
-    <button id="vaHighlight">Highlight</button>
-    <button id="vaCopy">Copy</button>
-    <button id="vaNote">Note</button>
-    <button id="vaShare">Share</button>
-    <button id="vaNKJV">Read in NKJV (BibleGateway)</button>
-    <button id="vaNIV">Read in NIV (BibleGateway)</button>
-    <button id="vaNLT">Read in NLT (BibleGateway)</button>
-    <button id="vaCancel" class="cancel">Cancel</button>
+    <div class="sheet-head">
+      <span class="sheet-title" id="verseSheetTitle"></span>
+      <button id="vaCancel" class="x" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-actions">
+      <button id="vaHighlight">Highlight</button>
+      <button id="vaCopy">Copy</button>
+      <button id="vaNote">Note</button>
+      <button id="vaShare">Share</button>
+    </div>
+    <div class="sheet-tr" id="vaTr">
+      <span class="lbl">Read in</span>
+      <button id="vaNKJV" aria-label="Read this verse in NKJV on BibleGateway">NKJV</button>
+      <button id="vaNIV" aria-label="Read this verse in NIV on BibleGateway">NIV</button>
+      <button id="vaNLT" aria-label="Read this verse in NLT on BibleGateway">NLT</button>
+    </div>
   </div>
 </div>
 <div id="toast" class="toast" hidden role="status"></div>
@@ -729,9 +747,8 @@
     sheetVerse = { ref: ref, text: v.t, key: key, n: n, book: current.book, chapter: current.chapter };
     // BibleGateway only carries the standard Protestant/Catholic books, so hide the links for the Ethiopian-only books
     var canCompare = current.book.group !== 'add';
-    ['NKJV', 'NIV', 'NLT'].forEach(function (ver) { $('va' + ver).hidden = !canCompare; });
+    $('vaTr').hidden = !canCompare;
     $('verseSheetTitle').textContent = ref;
-    $('verseSheetText').textContent = v.t;
     $('vaHighlight').textContent = loadHighlights()[key] ? 'Remove highlight' : 'Highlight';
     $('verseSheet').hidden = false;
     if (navigator.vibrate) navigator.vibrate(15);
