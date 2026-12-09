@@ -1,5 +1,5 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v21';
+const CACHE = 'bible-reader-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,10 @@ const ASSETS = [
   './manifest.webmanifest',
   './favicon.ico',
   './splash.jpg',
+  './daily-bg/photo-2437297.jpg',
+  './daily-bg/photo-4464348.jpg',
+  './daily-bg/photo-11300496.jpg',
+  './daily-bg/photo-5519824.jpg',
   './daily-bg/bg-1.svg',
   './daily-bg/bg-2.svg',
   './daily-bg/bg-3.svg',

@@ -718,6 +718,11 @@
     closeDrawer(); dailyIndex = null;
     if (location.hash === '#/daily') showDaily(); else location.hash = '#/daily';
   }
+  // the ten Daily backgrounds: four photos (Pexels) and six drawn artworks
+  var DAILY_BG = [
+    'photo-2437297.jpg', 'photo-4464348.jpg', 'bg-2.svg', 'photo-11300496.jpg', 'bg-4.svg',
+    'photo-5519824.jpg', 'bg-6.svg', 'bg-3.svg', 'bg-7.svg', 'bg-9.svg'
+  ];
   function showDaily() {
     if (dailyIndex === null) dailyIndex = todayIndex();
     var main = $('main');
@@ -742,7 +747,7 @@
     // a different background each day: stepping by 7 through 10 images never repeats a picture on consecutive days
     var bg = document.createElement('div');
     bg.className = 'daily-bg';
-    bg.style.backgroundImage = "url('daily-bg/bg-" + (((dailyIndex * 7) % 10) + 1) + ".svg')";
+    bg.style.backgroundImage = "url('daily-bg/" + DAILY_BG[(dailyIndex * 7) % 10] + "')";
     card.appendChild(bg);
     card.appendChild(when); card.appendChild(txt); card.appendChild(rf);
 
