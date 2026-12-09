@@ -724,6 +724,70 @@
     'photo-2437297.jpg', 'photo-4464348.jpg', 'photo-11300496.jpg', 'photo-5519824.jpg', 'photo-2986355.jpg',
     'photo-3266537.jpg', 'photo-3498367.jpg', 'photo-3312669.jpg', 'photo-842711.jpg', 'photo-935944.jpg'
   ];
+  // draws the day's verse on its background as a PNG (1080 x 1350) and saves it to the device
+  function downloadDailyImage(bgFile, dateText, verseText, ref) {
+    var W = 1080, H = 1350, pad = 90;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#8a5a1e';
+    var img = new Image();
+    img.onerror = function () { toast('This picture is not available offline yet'); };
+    img.onload = function () {
+      var s = Math.max(W / img.width, H / img.height);
+      var dw = img.width * s, dh = img.height * s;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      // a light panel so the text reads clearly over the photo
+      ctx.fillStyle = 'rgba(251, 250, 247, 0.9)';
+      roundRect(ctx, pad, pad, W - 2 * pad, H - 2 * pad, 36);
+      ctx.fill();
+      var x = pad + 60, maxW = W - 2 * pad - 120, y = pad + 120;
+      ctx.fillStyle = '#6b6b6b';
+      ctx.font = '600 30px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(dateText.toUpperCase(), x, y);
+      y += 100;
+      ctx.fillStyle = '#1d1d1d';
+      ctx.font = '52px Georgia, "Times New Roman", serif';
+      wrapText(ctx, verseText, maxW).forEach(function (ln) { ctx.fillText(ln, x, y); y += 74; });
+      y += 40;
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 44px Georgia, "Times New Roman", serif';
+      ctx.fillText(ref, x, y);
+      ctx.fillStyle = '#8a8a8a';
+      ctx.font = '26px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('Ethiopian Bible', x, H - pad - 50);
+      canvas.toBlob(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'daily-verse-' + ref.replace(/[^A-Za-z0-9]+/g, '-') + '.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      }, 'image/png');
+    };
+    img.src = 'daily-bg/' + bgFile;
+  }
+  function wrapText(ctx, text, maxW) {
+    var words = text.split(' '), lines = [], line = '';
+    words.forEach(function (w) {
+      var test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+      else line = test;
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
   function showDaily() {
     if (dailyIndex === null) dailyIndex = todayIndex();
     var main = $('main');
@@ -748,7 +812,8 @@
     // a different background each day: stepping by 7 through 10 images never repeats a picture on consecutive days
     var bg = document.createElement('div');
     bg.className = 'daily-bg';
-    bg.style.backgroundImage = "url('daily-bg/" + DAILY_BG[(dailyIndex * 7) % 10] + "')";
+    var bgFile = DAILY_BG[(dailyIndex * 7) % 10];
+    bg.style.backgroundImage = "url('daily-bg/" + bgFile + "')";
     card.appendChild(bg);
     card.appendChild(when); card.appendChild(txt); card.appendChild(rf);
 
@@ -765,7 +830,13 @@
     var next = document.createElement('button');
     next.textContent = 'Next day →';
     next.addEventListener('click', function () { dailyIndex = (dailyIndex + 1) % 366; showDaily(); });
-    nav.appendChild(prev); nav.appendChild(read); nav.appendChild(next);
+    var save = document.createElement('button');
+    save.textContent = 'Download image';
+    save.disabled = !v;
+    save.addEventListener('click', function () {
+      if (v) downloadDailyImage(bgFile, MONTHS[md.m] + ' ' + md.d, v.text, ref);
+    });
+    nav.appendChild(prev); nav.appendChild(read); nav.appendChild(next); nav.appendChild(save);
     card.appendChild(nav);
     main.appendChild(card);
 
