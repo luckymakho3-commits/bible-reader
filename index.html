@@ -227,6 +227,7 @@
   <div class="ref" id="ref">Bible</div>
   <button class="icon-btn" id="btnDaily" aria-label="Daily verses" title="Daily verses">&#128197;</button>
   <button class="icon-btn" id="btnSearch" aria-label="Search the text" title="Search (/)">&#128269;</button>
+  <button class="icon-btn" id="btnRefresh" aria-label="Refresh the app for new features" title="Refresh for updates">&#8635;</button>
   <button class="icon-btn" id="btnSettings" aria-label="Reading settings" title="Settings">Aa</button>
 </header>
 
@@ -1053,6 +1054,22 @@
   function isTyping(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); }
 
   $('btnBooks').addEventListener('click', openDrawer);
+  // refresh: drop the stored app copy and reload the newest version; notes and highlights are kept
+  $('btnRefresh').addEventListener('click', async function () {
+    if (!navigator.onLine) { toast('Connect to the internet to update'); return; }
+    toast('Updating…');
+    try {
+      if ('serviceWorker' in navigator) {
+        var regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(function (r) { return r.unregister(); }));
+      }
+      if ('caches' in window) {
+        var keys = await caches.keys();
+        await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      }
+    } catch (e) { /* if this fails the plain reload below still fetches fresh files */ }
+    location.reload();
+  });
   $('ref').classList.add('tappable');
   $('ref').addEventListener('click', function () { location.hash = '#/home'; });
   $('btnClose').addEventListener('click', closeDrawer);
