@@ -1,5 +1,5 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v22';
+const CACHE = 'bible-reader-v23';
 const ASSETS = [
   './',
   './index.html',
@@ -13,16 +13,12 @@ const ASSETS = [
   './daily-bg/photo-4464348.jpg',
   './daily-bg/photo-11300496.jpg',
   './daily-bg/photo-5519824.jpg',
-  './daily-bg/bg-1.svg',
-  './daily-bg/bg-2.svg',
-  './daily-bg/bg-3.svg',
-  './daily-bg/bg-4.svg',
-  './daily-bg/bg-5.svg',
-  './daily-bg/bg-6.svg',
-  './daily-bg/bg-7.svg',
-  './daily-bg/bg-8.svg',
-  './daily-bg/bg-9.svg',
-  './daily-bg/bg-10.svg',
+  './daily-bg/photo-2986355.jpg',
+  './daily-bg/photo-3266537.jpg',
+  './daily-bg/photo-3498367.jpg',
+  './daily-bg/photo-3312669.jpg',
+  './daily-bg/photo-842711.jpg',
+  './daily-bg/photo-935944.jpg',
   './icons/icon-192-v17.png',
   './icons/icon-512-v17.png',
   './icons/apple-touch-icon-v17.png'
