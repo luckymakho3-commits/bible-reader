@@ -195,9 +195,23 @@
   @media (max-width: 360px) {
     .chapnav .mid select { max-width: 40vw; }
   }
+  /* startup cover: shown briefly on launch, then fades away (tap to skip) */
+  #splash { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: #0b1f5c; transition: opacity .6s ease; cursor: pointer; }
+  #splash img { width: min(100vw, 100vh); height: min(100vw, 100vh); object-fit: cover; }
+  #splash.gone { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="splash.jpg" alt=""></div>
+<script>
+  (function () {
+    var s = document.getElementById('splash');
+    function hide() { s.classList.add('gone'); }
+    s.addEventListener('click', hide);
+    setTimeout(hide, 2200);
+    setTimeout(function () { s.remove(); }, 3000);
+  })();
+</script>
 
 <header class="topbar">
   <button class="icon-btn" id="btnBooks" aria-label="Books and chapters" title="Books (B)">&#9776;</button>
