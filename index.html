@@ -25,14 +25,15 @@
     --shadow: 0 10px 30px rgba(0,0,0,.18);
     --size: 18px;
     --uhl: #ffe9a0;
+    --jw: #b3261e;
   }
   [data-theme="sepia"] {
     --bg: #f4ecd8; --fg: #3b2f1e; --muted: #7a6a4f; --panel: #efe5cc;
-    --line: #d8c9a8; --accent: #8a5a22; --hl: #ecd38a; --shadow: 0 10px 30px rgba(60,40,10,.25); --uhl: #e6cb85;
+    --line: #d8c9a8; --accent: #8a5a22; --hl: #ecd38a; --shadow: 0 10px 30px rgba(60,40,10,.25); --uhl: #e6cb85; --jw: #a3291b;
   }
   [data-theme="dark"] {
     --bg: #15151a; --fg: #e9e7e1; --muted: #9b988f; --panel: #1f1f26;
-    --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6); --uhl: #55471f;
+    --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6); --uhl: #55471f; --jw: #ff7b6b;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
@@ -139,6 +140,7 @@
   /* ---------- verse highlights and the verse menu ---------- */
   .v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .v.uh { background: var(--uhl); border-radius: 4px; }
+  .jw { color: var(--jw); }
   /* verse menu: a thin bar across the bottom, just above the chapter bar; tapping outside closes it */
   .sheet { position: fixed; inset: 0; z-index: 40; background: transparent; }
   .sheet-card {
@@ -267,6 +269,7 @@
 
 <script src="bible_data.js"></script>
 <script src="daily.js"></script>
+<script src="red_letters.js"></script>
 <script>
 (function () {
   'use strict';
@@ -380,7 +383,8 @@
       num.className = 'vn';
       num.textContent = String(v.n);
       span.appendChild(num);
-      span.appendChild(document.createTextNode(' ' + v.t + ' '));
+      var reds = ((window.RED_LETTERS || {})[verseKey(current.book, current.chapter, v.n)] || []).map(function (r) { return [r[0] + 1, r[1] + 1]; });
+      appendVerseText(span, ' ' + v.t + ' ', reds);
       p.appendChild(span);
     });
     if (!ch.verses.length) {
@@ -393,6 +397,20 @@
     fillChapterControls();
     window.scrollTo(0, 0);
     if (current.verse) { focusVerse(current.verse); }
+  }
+
+  // writes verse text into its span; the ranges [start, end) are words Jesus spoke, shown in red
+  function appendVerseText(span, text, ranges) {
+    var pos = 0;
+    ranges.forEach(function (r) {
+      if (r[0] > pos) span.appendChild(document.createTextNode(text.slice(pos, r[0])));
+      var w = document.createElement('span');
+      w.className = 'jw';
+      w.textContent = text.slice(r[0], r[1]);
+      span.appendChild(w);
+      pos = r[1];
+    });
+    if (pos < text.length) span.appendChild(document.createTextNode(text.slice(pos)));
   }
 
   function focusVerse(n) {

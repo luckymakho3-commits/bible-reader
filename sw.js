@@ -1,10 +1,11 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v10';
+const CACHE = 'bible-reader-v11';
 const ASSETS = [
   './',
   './index.html',
   './bible_data.js',
   './daily.js',
+  './red_letters.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
