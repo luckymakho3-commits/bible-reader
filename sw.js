@@ -1,5 +1,5 @@
 // Offline cache for the Bible reader. Bump CACHE when any cached file changes.
-const CACHE = 'bible-reader-v25';
+const CACHE = 'bible-reader-v26';
 const ASSETS = [
   './',
   './index.html',

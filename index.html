@@ -144,6 +144,7 @@
   /* ---------- verse highlights and the verse menu ---------- */
   .v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .v.uh { background: var(--uhl); border-radius: 4px; }
+  .v.speaking { background: var(--uhl); border-radius: 4px; outline: 2px solid var(--accent, #b3261e); outline-offset: 2px; }
   .jw { color: var(--jw); }
   /* verse menu: a thin bar across the bottom, just above the chapter bar; tapping outside closes it */
   .sheet { position: fixed; inset: 0; z-index: 40; background: transparent; }
@@ -237,6 +238,7 @@
   <button class="navbtn" id="btnPrev" aria-label="Previous chapter">&larr; Prev</button>
   <div class="mid">
     <select id="chapSelect" aria-label="Choose chapter"></select>
+    <button class="navbtn" id="btnListen" aria-label="Listen to this chapter" title="Listen to this chapter">&#9654;</button>
   </div>
   <button class="navbtn" id="btnNext" aria-label="Next chapter">Next &rarr;</button>
 </nav>
@@ -280,6 +282,7 @@
       <button id="vaHighlight">Highlight</button>
       <button id="vaCopy">Copy</button>
       <button id="vaNote">Note</button>
+      <button id="vaListen">Listen</button>
       <button id="vaShare">Share</button>
     </div>
     <div class="sheet-tr" id="vaTr">
@@ -397,6 +400,7 @@
       location.replace(hashFor(st.book, 1, 0));
       return;
     }
+    if (typeof stopSpeech === 'function' && speech) stopSpeech();
     current = st;
     store('bible.last', hashFor(st.book, st.chapter, 0));
     $('ref').textContent = st.book.name + ' ' + st.chapter;
@@ -911,6 +915,88 @@
     if (navigator.vibrate) navigator.vibrate(15);
   }
   function closeSheet() { $('verseSheet').hidden = true; sheetVerse = null; }
+
+  // ---------- audio reader (uses the device's built-in text-to-speech) ----------
+  var speech = { items: [], idx: 0, on: false, chapterMode: false, lastEl: null };
+  function ttsAvailable() { return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; }
+  function englishVoice() {
+    var vs = window.speechSynthesis.getVoices() || [];
+    for (var i = 0; i < vs.length; i++) if (/^en[-_]US/i.test(vs[i].lang)) return vs[i];
+    for (var j = 0; j < vs.length; j++) if (/^en/i.test(vs[j].lang)) return vs[j];
+    return null;
+  }
+  function setSpeakingEl(el) {
+    if (speech.lastEl) speech.lastEl.classList.remove('speaking');
+    speech.lastEl = el || null;
+    if (el) {
+      el.classList.add('speaking');
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
+  function updateListenButton() {
+    var playing = speech.on && speech.chapterMode;
+    $('btnListen').innerHTML = playing ? '&#9632;' : '&#9654;';
+    $('btnListen').setAttribute('aria-label', playing ? 'Stop listening' : 'Listen to this chapter');
+    $('btnListen').setAttribute('title', playing ? 'Stop listening' : 'Listen to this chapter');
+    $('btnListen').setAttribute('aria-pressed', playing ? 'true' : 'false');
+  }
+  function stopSpeech() {
+    speech.on = false; speech.items = []; speech.idx = 0;
+    if (ttsAvailable()) window.speechSynthesis.cancel();
+    setSpeakingEl(null);
+    speech.chapterMode = false;
+    updateListenButton();
+  }
+  function speakNext() {
+    if (!speech.on) return;
+    if (speech.idx >= speech.items.length) { stopSpeech(); return; }
+    var item = speech.items[speech.idx];
+    var u = new SpeechSynthesisUtterance(item.say);
+    var voice = englishVoice();
+    if (voice) u.voice = voice;
+    u.lang = voice ? voice.lang : 'en-US';
+    u.rate = 0.95;
+    u.onend = function () {
+      if (!speech.on) return;
+      speech.idx++;
+      speakNext();
+    };
+    u.onerror = function (e) {
+      if (e && e.error === 'canceled' || e && e.error === 'interrupted') return;
+      stopSpeech();
+      toast('Could not read aloud on this device');
+    };
+    setSpeakingEl(item.el || null);
+    window.speechSynthesis.speak(u);
+  }
+  function startSpeech(items, chapterMode) {
+    if (!ttsAvailable()) { toast('Read aloud is not available on this device'); return false; }
+    stopSpeech();
+    speech.items = items; speech.idx = 0; speech.on = true; speech.chapterMode = !!chapterMode;
+    updateListenButton();
+    speakNext();
+    return true;
+  }
+  function chapterSpeechItems() {
+    var ch = chapterOf(current.book, current.chapter);
+    var items = [{ say: current.book.name + ' chapter ' + current.chapter, el: $('main').querySelector('.chapter-title') }];
+    ch.verses.forEach(function (v) {
+      var el = $('v' + v.n);
+      items.push({ say: v.n + '. ' + v.t, el: el });
+    });
+    return items;
+  }
+  $('btnListen').addEventListener('click', function () {
+    if (speech.on && speech.chapterMode) { stopSpeech(); return; }
+    startSpeech(chapterSpeechItems(), true);
+  });
+  $('vaListen').addEventListener('click', function () {
+    if (!sheetVerse) return;
+    var sv = sheetVerse;
+    closeSheet();
+    var el = $('v' + sv.n);
+    startSpeech([{ say: sv.ref + '. ' + sv.text, el: el }], false);
+  });
 
   $('vaHighlight').addEventListener('click', function () {
     if (!sheetVerse) return;
