@@ -1047,18 +1047,24 @@
   $('verseSheet').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
 
   var mainEl = $('main');
+  // a quick tap on a verse selects it (opens its action bar); holding for half a second does the same
   mainEl.addEventListener('pointerdown', function (e) {
     var el = e.target.closest ? e.target.closest('.v') : null;
-    if (!el || !el.hasAttribute('data-n')) return;
+    if (!el || !el.hasAttribute('data-n')) { pressEl = null; return; }
     pressX = e.clientX; pressY = e.clientY; pressEl = el;
     clearTimeout(pressTimer);
-    pressTimer = setTimeout(function () { pressTimer = null; openVerseSheet(pressEl); }, 500);
+    pressTimer = setTimeout(function () { pressTimer = null; openVerseSheet(pressEl); pressEl = null; }, 500);
   });
   mainEl.addEventListener('pointermove', function (e) {
-    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) { clearTimeout(pressTimer); pressTimer = null; }
+    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) { clearTimeout(pressTimer); pressTimer = null; pressEl = null; }
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
-    mainEl.addEventListener(t, function () { clearTimeout(pressTimer); pressTimer = null; });
+  mainEl.addEventListener('pointerup', function () {
+    // still waiting on the timer means it was a tap, not a hold
+    if (pressTimer && pressEl) { clearTimeout(pressTimer); pressTimer = null; openVerseSheet(pressEl); }
+    pressEl = null;
+  });
+  ['pointercancel', 'pointerleave'].forEach(function (t) {
+    mainEl.addEventListener(t, function () { clearTimeout(pressTimer); pressTimer = null; pressEl = null; });
   });
   mainEl.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.v')) e.preventDefault(); });
 
