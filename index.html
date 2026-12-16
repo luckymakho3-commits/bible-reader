@@ -71,7 +71,8 @@
   }
   .topbar button:hover { background: rgba(255,255,255,.14); }
   .topbar .icon-btn { min-width: 40px; }
-  .topbar .ref { flex: 1; text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .ref { flex: 1; text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+  .topbar .ref .ref-ver { display: block; font-size: .66em; font-weight: 500; opacity: .85; letter-spacing: .02em; }
   .icon-btn { font-size: 18px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
   /* ---------- reading area ---------- */
@@ -420,6 +421,19 @@
   }
   // ---------- Bible versions (public-domain translations, loaded on demand) ----------
   var VERSION_NAMES = { eth: 'Ethiopian', kjv: 'King James', asv: 'American Standard', web: 'World English', darby: 'Darby' };
+  var VERSION_SHORT = { eth: 'Ethiopian', kjv: 'KJV', asv: 'ASV', web: 'WEB', darby: 'Darby' };
+  // top-bar label: reference on the first line, version name underneath
+  function setTopRef(text, version) {
+    var el = $('ref');
+    el.textContent = '';
+    el.appendChild(document.createTextNode(text));
+    if (version) {
+      var tag = document.createElement('span');
+      tag.className = 'ref-ver';
+      tag.textContent = version;
+      el.appendChild(tag);
+    }
+  }
   function activeVersion() { var v = store('bible.version'); return VERSION_NAMES[v] ? v : 'eth'; }
   function versionData() { var v = activeVersion(); return v === 'eth' ? null : (window.BIBLE_VERSIONS || {})[v] || null; }
   function versionReady() { return activeVersion() === 'eth' || !!versionData(); }
@@ -501,7 +515,7 @@
     if (typeof stopSpeech === 'function' && speech) stopSpeech();
     current = st;
     store('bible.last', hashFor(st.book, st.chapter, 0));
-    $('ref').textContent = st.book.name + ' ' + st.chapter;
+    setTopRef(st.book.name + ' ' + st.chapter, VERSION_SHORT[activeVersion()]);
     document.title = st.book.name + ' ' + st.chapter + ' · Ethiopian Bible';
     showReading();
   }
