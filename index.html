@@ -575,7 +575,7 @@
 
   // ---------- drawer: books -> chapters ----------
   // modes: 'menu' (top level) -> 'group' (one testament or Additional books) -> 'chapters' (one book)
-  var drawerMode = 'menu', drawerBook = null, drawerGroup = null;
+  var drawerMode = 'menu', drawerBook = null, drawerGroup = null, drawerChapter = null;
   var GROUP_NAMES = { ot: 'Old Testament', nt: 'New Testament', add: 'Additional books' };
 
   function openDrawer() {
@@ -623,7 +623,7 @@
         btn.addEventListener('click', function () { drawerMode = 'chapters'; drawerBook = b; renderDrawer(); });
         list.appendChild(btn);
       });
-    } else {
+    } else if (drawerMode === 'chapters') {
       var b = drawerBook;
       $('drawerTitle').textContent = b.name;
       $('btnBack').hidden = false;
@@ -635,11 +635,26 @@
           btn.textContent = String(num);
           btn.setAttribute('aria-label', b.name + ' chapter ' + num);
           if (current && current.book === b && current.chapter === num) btn.className = 'current';
-          btn.addEventListener('click', function () { closeDrawer(); go(b, num); });
+          btn.addEventListener('click', function () { drawerMode = 'verses'; drawerChapter = num; renderDrawer(); });
           grid.appendChild(btn);
         })(i);
       }
       list.appendChild(grid);
+    } else if (drawerMode === 'verses') {
+      $('drawerTitle').textContent = drawerBook.name + ' ' + drawerChapter;
+      $('btnBack').hidden = false;
+      var vgrid = document.createElement('div');
+      vgrid.className = 'chap-grid';
+      var vb = drawerBook, vc = drawerChapter;
+      (chapterOf(vb, vc).verses || []).forEach(function (v) {
+        var vbtn = document.createElement('button');
+        vbtn.textContent = String(v.n);
+        vbtn.setAttribute('aria-label', vb.name + ' ' + vc + ':' + v.n);
+        if (current && current.book === vb && current.chapter === vc && current.verse === v.n) vbtn.className = 'current';
+        vbtn.addEventListener('click', function () { closeDrawer(); go(vb, vc, v.n); });
+        vgrid.appendChild(vbtn);
+      });
+      list.appendChild(vgrid);
     }
   }
 
@@ -1430,7 +1445,8 @@
   $('btnClose').addEventListener('click', closeDrawer);
   $('scrim').addEventListener('click', closeDrawer);
   $('btnBack').addEventListener('click', function () {
-    if (drawerMode === 'chapters') { drawerMode = 'group'; drawerBook = null; }
+    if (drawerMode === 'verses') { drawerMode = 'chapters'; drawerChapter = null; }
+    else if (drawerMode === 'chapters') { drawerMode = 'group'; drawerBook = null; }
     else { drawerMode = 'menu'; drawerGroup = null; }
     renderDrawer();
   });
