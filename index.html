@@ -183,6 +183,7 @@
   /* ---------- verse highlights and the verse menu ---------- */
   .v { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .v.uh { background: var(--uhl); border-radius: 4px; }
+  .v.selected { background: var(--uhl); border-radius: 4px; box-shadow: 0 0 0 2px var(--accent); }
   .v.speaking { background: var(--uhl); border-radius: 4px; outline: 2px solid var(--accent, #b3261e); outline-offset: 2px; }
   .jw { color: var(--jw); }
   /* verse menu: a thin bar across the bottom, just above the chapter bar; tapping outside closes it */
@@ -1048,7 +1049,8 @@
     $('verseSheet').hidden = false;
     if (navigator.vibrate) navigator.vibrate(15);
   }
-  function closeSheet() { $('verseSheet').hidden = true; sheetVerse = null; }
+  function clearVerseSelected() { document.querySelectorAll('.v.selected').forEach(function (x) { x.classList.remove('selected'); }); }
+  function closeSheet() { $('verseSheet').hidden = true; sheetVerse = null; clearVerseSelected(); }
 
   // ---------- audio reader (uses the device's built-in text-to-speech) ----------
   var speech = { items: [], idx: 0, on: false, chapterMode: false, lastEl: null };
@@ -1221,11 +1223,13 @@
     var el = e.target.closest ? e.target.closest('.v') : null;
     if (!el || !el.hasAttribute('data-n')) { pressEl = null; return; }
     pressX = e.clientX; pressY = e.clientY; pressEl = el;
+    clearVerseSelected();
+    el.classList.add('selected');
     clearTimeout(pressTimer);
     pressTimer = setTimeout(function () { pressTimer = null; openVerseSheet(pressEl); pressEl = null; }, 500);
   });
   mainEl.addEventListener('pointermove', function (e) {
-    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) { clearTimeout(pressTimer); pressTimer = null; pressEl = null; }
+    if (pressTimer && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 10) { clearTimeout(pressTimer); pressTimer = null; pressEl = null; clearVerseSelected(); }
   });
   mainEl.addEventListener('pointerup', function () {
     // still waiting on the timer means it was a tap, not a hold
@@ -1237,7 +1241,7 @@
     pressEl = null;
   });
   ['pointercancel', 'pointerleave'].forEach(function (t) {
-    mainEl.addEventListener(t, function () { clearTimeout(pressTimer); pressTimer = null; pressEl = null; });
+    mainEl.addEventListener(t, function () { if (pressEl) clearVerseSelected(); clearTimeout(pressTimer); pressTimer = null; pressEl = null; });
   });
   mainEl.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.v')) e.preventDefault(); });
 
