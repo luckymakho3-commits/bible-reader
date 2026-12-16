@@ -36,6 +36,19 @@
     --bg: #15151a; --fg: #e9e7e1; --muted: #9b988f; --panel: #1f1f26;
     --line: #34343e; --accent: #e3b56c; --hl: #4b4120; --shadow: 0 10px 30px rgba(0,0,0,.6); --uhl: #55471f; --jw: #ff7b6b;
   }
+  [data-theme="brown"] {
+    --bg: #3d2817; --fg: #f3e6cf; --muted: #cbb896; --panel: #4a3220;
+    --line: #5c4330; --accent: #ecc883; --hl: #5e4a22; --shadow: 0 10px 30px rgba(0,0,0,.5); --uhl: #6b5426; --jw: #ff9a85;
+  }
+  [data-theme="black"] {
+    --bg: #000000; --fg: #e8e8e8; --muted: #9a9a9a; --panel: #121212;
+    --line: #2b2b2b; --accent: #d9b56d; --hl: #3a3210; --shadow: 0 10px 30px rgba(0,0,0,.8); --uhl: #4a4016; --jw: #ff7b6b;
+  }
+  [data-theme="cream"] {
+    --bg: #fff8e8; --fg: #2b2418; --muted: #7d7258; --panel: #fffdf4;
+    --line: #e6dbc2; --accent: #7a4e1d; --hl: #fbe7a6; --shadow: 0 10px 30px rgba(90,70,30,.18); --uhl: #f3d988; --jw: #b3261e;
+  }
+  :root { --topbar-bg: #6b4420; --topbar-fg: #fff8ec; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
   html { -webkit-text-size-adjust: 100%; }
@@ -54,8 +67,10 @@
   .topbar {
     position: sticky; top: 0; z-index: 10;
     display: flex; align-items: center; gap: 6px;
-    padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--bg); border-bottom: 1px solid var(--line);
+    padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--topbar-bg); color: var(--topbar-fg); border-bottom: 1px solid var(--line);
   }
+  .topbar button:hover { background: rgba(255,255,255,.14); }
+  .topbar .icon-btn { min-width: 40px; }
   .topbar .ref { flex: 1; text-align: center; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .icon-btn { font-size: 18px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -250,7 +265,8 @@
   <button class="icon-btn" id="btnDaily" aria-label="Daily verses" title="Daily verses">&#128197;</button>
   <button class="icon-btn" id="btnSearch" aria-label="Search the text" title="Search (/)">&#128269;</button>
   <button class="icon-btn" id="btnRefresh" aria-label="Refresh the app for new features" title="Refresh for updates">&#8635;</button>
-  <button class="icon-btn" id="btnSettings" aria-label="Reading settings" title="Settings">Aa</button>
+  <button class="icon-btn" id="btnSettings" aria-label="Text size" title="Text size">Aa</button>
+  <button class="icon-btn" id="btnGear" aria-label="Settings: themes and sounds" title="Settings">&#9881;</button>
 </header>
 
 <main id="main" class="text" tabindex="-1"></main>
@@ -296,6 +312,16 @@
       <option value="light">Light</option>
       <option value="sepia">Sepia</option>
       <option value="dark">Dark</option>
+      <option value="brown">Brown</option>
+      <option value="black">Black</option>
+      <option value="cream">Cream</option>
+    </select>
+  </div>
+  <div class="row"><label for="sound">Sounds</label>
+    <select id="sound">
+      <option value="off">Off</option>
+      <option value="page">Page turn</option>
+      <option value="chime">Chime</option>
     </select>
   </div>
   <p class="note">Keyboard: &larr; &rarr; change chapter, / search, B books.</p>
@@ -533,6 +559,7 @@
   function prevChapter() {
     if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
+    playSound('page');
     if (c > 1) return go(b, c - 1);
     var pb = BOOKS[b.index - 1];
     if (pb) go(pb, pb.chapters.length);
@@ -540,6 +567,7 @@
   function nextChapter() {
     if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
+    playSound('page');
     if (c < b.chapters.length) return go(b, c + 1);
     var nb = BOOKS[b.index + 1];
     if (nb) go(nb, 1);
@@ -930,6 +958,7 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.hidden = true; }, 1800);
   }
   function openVerseSheet(el) {
+    playSound('chime');
     var n = parseInt(el.getAttribute('data-n'), 10);
     var ch = chapterOf(current.book, current.chapter);
     var v = null;
@@ -1059,6 +1088,7 @@
     ta.value = loadVerseNotes()[activeNote.key] || '';
   }
   function selectVerseForNote(el, n) {
+    playSound('chime');
     activeNote = { key: verseKey(current.book, current.chapter, n), ref: current.book.name + ' ' + current.chapter + ':' + n, n: n };
     document.querySelectorAll('.v.active-note').forEach(function (x) { x.classList.remove('active-note'); });
     el.classList.add('active-note');
@@ -1344,6 +1374,35 @@
     document.documentElement.setAttribute('data-theme', theme);
     $('fontSize').value = size;
     $('theme').value = theme;
+    $('sound').value = store('bible.sound') || 'off';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--topbar-bg').trim());
+  }
+
+  // ---------- reader sounds (generated in the browser, no audio files) ----------
+  var audioCtx = null;
+  function playSound(kind) {
+    var mode = store('bible.sound') || 'off';
+    if (mode === 'off' || (mode !== kind)) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var t = audioCtx.currentTime, g = audioCtx.createGain(), o = audioCtx.createOscillator();
+      o.connect(g); g.connect(audioCtx.destination);
+      if (kind === 'page') {
+        // soft paper-like flick
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.12);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+        o.start(t); o.stop(t + 0.16);
+      } else {
+        // gentle bell for selecting a verse
+        o.type = 'sine';
+        o.frequency.setValueAtTime(880, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        o.start(t); o.stop(t + 0.95);
+      }
+    } catch (e) { /* audio not available on this device */ }
   }
 
   // ---------- wiring ----------
@@ -1382,12 +1441,14 @@
   $('btnSearch').addEventListener('click', function () { closeDrawer(); location.hash = '#/search'; });
   $('btnDaily').addEventListener('click', openDaily);
   $('btnSettings').addEventListener('click', function () { $('settings').hidden = !$('settings').hidden; });
+  $('btnGear').addEventListener('click', function () { $('settings').hidden = !$('settings').hidden; });
   $('fontSize').addEventListener('input', function () { store('bible.size', this.value); applySettings(); });
   $('theme').addEventListener('change', function () { store('bible.theme', this.value); applySettings(); });
+  $('sound').addEventListener('change', function () { store('bible.sound', this.value); applySettings(); playSound(this.value); });
 
   document.addEventListener('click', function (e) {
     var s = $('settings');
-    if (!s.hidden && !s.contains(e.target) && e.target !== $('btnSettings')) s.hidden = true;
+    if (!s.hidden && !s.contains(e.target) && e.target !== $('btnSettings') && e.target !== $('btnGear')) s.hidden = true;
   });
 
   document.addEventListener('keydown', function (e) {
