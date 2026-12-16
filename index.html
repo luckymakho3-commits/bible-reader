@@ -82,6 +82,8 @@
   .text p { margin: 0 0 1em; }
   .text p.vline { margin: 0 0 .6em; }
   .sec { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .95em; font-weight: 700; color: var(--accent); margin: 1.4em 0 .4em; }
+  .study-ref { display: block; width: 100%; text-align: left; white-space: normal; font-family: Georgia, "Times New Roman", serif; font-size: .95em; line-height: 1.6; border: 1px solid var(--line); background: var(--panel); margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; }
+  .study-ref strong { color: var(--accent); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
   .v { border-radius: 4px; transition: background-color .6s; }
   .v.hl { background: var(--hl); }
   .vn { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: .62em; font-weight: 700; color: var(--accent); vertical-align: super; line-height: 0; margin: 0 .25em 0 .05em; padding: 0 1px; user-select: none; }
@@ -607,7 +609,7 @@
   }
 
   function prevChapter() {
-    if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
+    if (!current || /^#\/(daily|search|notes|study)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     playSound('page');
     if (c > 1) return go(b, c - 1);
@@ -615,7 +617,7 @@
     if (pb) go(pb, chapCount(pb));
   }
   function nextChapter() {
-    if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
+    if (!current || /^#\/(daily|search|notes|study)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     playSound('page');
     if (c < chapCount(b)) return go(b, c + 1);
@@ -660,6 +662,7 @@
       menuButton('Additional books', null, function () { drawerMode = 'group'; drawerGroup = 'add'; renderDrawer(); });
       menuButton('Daily verses', null, function () { closeDrawer(); openDaily(); });
       menuButton('Notes', null, openNotes);
+      menuButton('Study', null, function () { closeDrawer(); location.hash = '#/study'; });
       menuButton('Reviews', null, openReviews);
     } else if (drawerMode === 'group') {
       $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
@@ -1329,6 +1332,68 @@
     window.scrollTo(0, 0);
   }
 
+  // ---------- study topics (verse references; the text is read from the active version) ----------
+  var STUDY_TOPICS = [
+    { topic: 'Warfare', refs: ['Ephesians 6:12', '2 Corinthians 10:4', 'Ephesians 6:11'] },
+    { topic: 'Faith', refs: ['Hebrews 11:1', 'Romans 10:17', 'Ephesians 2:8'] },
+    { topic: 'Righteousness', refs: ['Matthew 5:6', '2 Corinthians 5:21', 'Romans 3:22'] },
+    { topic: 'Forgiveness', refs: ['Ephesians 4:32', '1 John 1:9', 'Colossians 3:13'] },
+    { topic: 'Salvation', refs: ['Romans 10:9', 'Ephesians 2:9', 'Acts 4:12'] },
+    { topic: 'Baptism', refs: ['Matthew 28:19', 'Acts 2:38', 'Romans 6:4'] },
+    { topic: 'Prayer', refs: ['Philippians 4:6', '1 Thessalonians 5:17', 'Matthew 7:7'] },
+    { topic: 'Anointing', refs: ['1 John 2:27', 'Acts 10:38', 'Isaiah 61:1'] },
+    { topic: 'Healing', refs: ['Isaiah 53:5', 'James 5:14', '1 Peter 2:24'] }
+  ];
+  function studyLookup(ref) {
+    var m = ref.match(/^(.+?)\s+(\d+):(\d+)$/);
+    if (!m) return null;
+    var b = findBook(m[1]);
+    if (!b) return null;
+    var ch = chapterOf(b, parseInt(m[2], 10));
+    var vn = parseInt(m[3], 10);
+    var v = ch && ch.verses ? ch.verses.filter(function (x) { return x.n === vn; })[0] : null;
+    return { book: b, chapter: parseInt(m[2], 10), verse: vn, text: v ? v.t : '' };
+  }
+  function showStudy() {
+    var main = $('main');
+    if (!versionReady()) { loadVersion(activeVersion(), showStudy); return; }
+    main.innerHTML = '';
+    $('chapnav').hidden = true;
+    $('ref').textContent = 'Study';
+    document.title = 'Study · Ethiopian Bible';
+    var h = document.createElement('h1');
+    h.className = 'chapter-title';
+    h.textContent = 'Study';
+    main.appendChild(h);
+    var intro = document.createElement('p');
+    intro.className = 'chapter-intro';
+    intro.textContent = 'Tap a verse to open it in the reader.';
+    main.appendChild(intro);
+    STUDY_TOPICS.forEach(function (t) {
+      var sec = document.createElement('h3');
+      sec.className = 'sec';
+      sec.textContent = t.topic;
+      main.appendChild(sec);
+      t.refs.forEach(function (ref) {
+        var info = studyLookup(ref);
+        var btn = document.createElement('button');
+        btn.className = 'study-ref';
+        btn.setAttribute('aria-label', 'Open ' + ref);
+        var label = document.createElement('strong');
+        label.textContent = ref;
+        btn.appendChild(label);
+        var body = document.createElement('span');
+        body.textContent = info && info.text ? ' ' + info.text : ' (verse not in this version)';
+        btn.appendChild(body);
+        btn.addEventListener('click', function () {
+          if (info) { location.hash = hashFor(info.book, info.chapter, info.verse); }
+        });
+        main.appendChild(btn);
+      });
+    });
+    window.scrollTo(0, 0);
+  }
+
   function openNotes() {
     closeDrawer();
     if (location.hash === '#/notes') showNotesList(); else location.hash = '#/notes';
@@ -1516,7 +1581,8 @@
     store('bible.version', v);
     loadVersion(v, function () {
       applySettings();
-      if (!/^#\/(daily|search|notes|reviews|home)/.test(location.hash) && location.hash !== '' && location.hash !== '#') render();
+      if (/^#\/study/.test(location.hash)) showStudy();
+      else if (!/^#\/(daily|search|notes|reviews|home)/.test(location.hash) && location.hash !== '' && location.hash !== '#') render();
     });
   });
   $('sound').addEventListener('change', function () { store('bible.sound', this.value); applySettings(); playSound(this.value); });
@@ -1555,6 +1621,10 @@
     leaveNote(); closeSheet();
     if (/^#\/notes/.test(location.hash)) {
       routeNotes();
+      return;
+    }
+    if (/^#\/study/.test(location.hash)) {
+      showStudy();
       return;
     }
     if (/^#\/daily/.test(location.hash)) {
@@ -1597,6 +1667,8 @@
     showSearch('');
   } else if (/^#\/notes/.test(location.hash)) {
     routeNotes();
+  } else if (/^#\/study/.test(location.hash)) {
+    showStudy();
   } else if (/^#\/reviews/.test(location.hash)) {
     showReviews();
   } else if (location.hash === '' || location.hash === '#' || /^#\/home/.test(location.hash)) {
