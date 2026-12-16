@@ -582,7 +582,7 @@
       menuButton('Additional books', null, function () { drawerMode = 'group'; drawerGroup = 'add'; renderDrawer(); });
       menuButton('Daily verses', null, function () { closeDrawer(); openDaily(); });
       menuButton('Notes', null, openNotes);
-      // menuButton('Reviews', null, openReviews); // enable once giscus is installed on the repo
+      menuButton('Reviews', null, openReviews);
     } else if (drawerMode === 'group') {
       $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
       $('btnBack').hidden = false;
