@@ -74,6 +74,26 @@
   .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 
   /* ---------- chapter nav (bottom) ---------- */
+  /* landscape phones and tablets: a note column beside the verses */
+  .side-note { display: none; }
+  @media (orientation: landscape) and (min-width: 600px) {
+    main { max-width: none; margin: 0; width: calc(100% - 300px); padding-right: 20px; }
+    .side-note {
+      display: flex; flex-direction: column; gap: 8px;
+      position: fixed; top: 60px; right: 0; bottom: 72px; width: 280px; z-index: 8;
+      padding: 12px 12px 12px; background: var(--panel); border-left: 1px solid var(--line);
+    }
+    .side-note[hidden] { display: none !important; }
+  }
+  .side-note-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .side-note-title { font-weight: 700; color: var(--accent); }
+  .side-note-saved { font-size: .8em; color: var(--muted); }
+  .side-note textarea {
+    flex: 1; width: 100%; resize: none; font: 15px/1.5 Georgia, "Times New Roman", serif;
+    color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+  }
+  .v.active-note { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
   .chapnav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 9;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -234,6 +254,14 @@
 </header>
 
 <main id="main" class="text" tabindex="-1"></main>
+
+<aside id="sideNote" class="side-note" hidden aria-label="Verse notes">
+  <div class="side-note-head">
+    <span class="side-note-title" id="sideNoteTitle">Notes</span>
+    <span class="side-note-saved" id="sideNoteSaved" aria-live="polite"></span>
+  </div>
+  <textarea id="sideNoteText" placeholder="Tap a verse, then write your note here" aria-label="Note for the selected verse" disabled></textarea>
+</aside>
 
 <nav class="chapnav" id="chapnav" aria-label="Chapter navigation">
   <button class="navbtn" id="btnPrev" aria-label="Previous chapter">&larr; Prev</button>
@@ -457,7 +485,9 @@
       block.appendChild(e);
     }
     main.appendChild(block);
+    activeNote = null;
     fillChapterControls();
+    refreshSideNote();
     window.scrollTo(0, 0);
     if (current.verse) { focusVerse(current.verse); }
   }
@@ -552,6 +582,7 @@
       menuButton('Additional books', null, function () { drawerMode = 'group'; drawerGroup = 'add'; renderDrawer(); });
       menuButton('Daily verses', null, function () { closeDrawer(); openDaily(); });
       menuButton('Notes', null, openNotes);
+      // menuButton('Reviews', null, openReviews); // enable once giscus is installed on the repo
     } else if (drawerMode === 'group') {
       $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
       $('btnBack').hidden = false;
@@ -999,6 +1030,50 @@
     startSpeech([{ say: sv.ref + '. ' + sv.text, el: el }], false);
   });
 
+  // ---------- side notes (landscape): tap a verse, write its note in the column beside the text ----------
+  var landscapeMQ = window.matchMedia ? window.matchMedia('(orientation: landscape) and (min-width: 600px)') : null;
+  var activeNote = null; // { key, ref, n } for the verse the note column is attached to
+  function sideNoteOn() { return !!(landscapeMQ && landscapeMQ.matches); }
+  function loadVerseNotes() {
+    try { var o = JSON.parse(store('bible.verseNotes') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+  }
+  function saveVerseNote(key, text) {
+    var o = loadVerseNotes();
+    if (text && text.trim()) o[key] = text; else delete o[key];
+    try { localStorage.setItem('bible.verseNotes', JSON.stringify(o)); return true; } catch (e) { return false; }
+  }
+  function refreshSideNote() {
+    var panel = $('sideNote');
+    if (!panel) return;
+    if (!current || $('chapnav').hidden || !sideNoteOn()) { panel.hidden = true; return; }
+    panel.hidden = false;
+    var ta = $('sideNoteText');
+    $('sideNoteSaved').textContent = '';
+    if (!activeNote) {
+      $('sideNoteTitle').textContent = 'Notes';
+      ta.value = ''; ta.disabled = true;
+      return;
+    }
+    $('sideNoteTitle').textContent = activeNote.ref;
+    ta.disabled = false;
+    ta.value = loadVerseNotes()[activeNote.key] || '';
+  }
+  function selectVerseForNote(el, n) {
+    activeNote = { key: verseKey(current.book, current.chapter, n), ref: current.book.name + ' ' + current.chapter + ':' + n, n: n };
+    document.querySelectorAll('.v.active-note').forEach(function (x) { x.classList.remove('active-note'); });
+    el.classList.add('active-note');
+    refreshSideNote();
+  }
+  $('sideNoteText').addEventListener('input', function () {
+    if (!activeNote) return;
+    var ok = saveVerseNote(activeNote.key, this.value);
+    $('sideNoteSaved').textContent = ok ? 'Saved' : 'Could not save';
+  });
+  if (landscapeMQ) {
+    if (landscapeMQ.addEventListener) landscapeMQ.addEventListener('change', refreshSideNote);
+    else if (landscapeMQ.addListener) landscapeMQ.addListener(refreshSideNote);
+  }
+
   $('vaHighlight').addEventListener('click', function () {
     if (!sheetVerse) return;
     var on = !loadHighlights()[sheetVerse.key];
@@ -1060,7 +1135,11 @@
   });
   mainEl.addEventListener('pointerup', function () {
     // still waiting on the timer means it was a tap, not a hold
-    if (pressTimer && pressEl) { clearTimeout(pressTimer); pressTimer = null; openVerseSheet(pressEl); }
+    if (pressTimer && pressEl) {
+      clearTimeout(pressTimer); pressTimer = null;
+      if (sideNoteOn()) selectVerseForNote(pressEl, parseInt(pressEl.getAttribute('data-n'), 10));
+      else openVerseSheet(pressEl);
+    }
     pressEl = null;
   });
   ['pointercancel', 'pointerleave'].forEach(function (t) {
@@ -1102,6 +1181,59 @@
     var kept = all.filter(function (x) { return !(x.id === id && !String(x.body || '').trim()); });
     if (kept.length !== all.length) saveNotes(kept);
   }
+  // ---------- reviews: readers post reviews as GitHub Discussions comments (giscus) ----------
+  // Posting needs a GitHub account; each comment can be previewed before it is posted.
+  var REVIEWS = {
+    repo: 'luckymakho3-commits/bible-reader',
+    repoId: 'R_kgDOWEGw4g',
+    category: 'General',
+    categoryId: 'DIC_kwDOWEGw4s4DNNc8',
+    term: 'App reviews'
+  };
+  function openReviews() {
+    closeDrawer();
+    if (location.hash === '#/reviews') showReviews(); else location.hash = '#/reviews';
+  }
+  function showReviews() {
+    current = null;
+    $('chapnav').hidden = true;
+    $('ref').textContent = 'Reviews';
+    document.title = 'Reviews · Ethiopian Bible';
+    var main = $('main');
+    main.innerHTML = '';
+    var h = document.createElement('h1');
+    h.className = 'chapter-title';
+    h.textContent = 'Reviews';
+    main.appendChild(h);
+    var intro = document.createElement('p');
+    intro.className = 'chapter-intro';
+    intro.textContent = 'Tell others what you think of the app. Type your review, use Preview to check it, then press Comment to post. You need a GitHub account to post.';
+    main.appendChild(intro);
+    var box = document.createElement('div');
+    box.id = 'giscusBox';
+    box.style.maxWidth = '720px';
+    box.style.margin = '0 auto';
+    main.appendChild(box);
+    var s = document.createElement('script');
+    s.src = 'https://giscus.app/client.js';
+    s.async = true;
+    s.setAttribute('crossorigin', 'anonymous');
+    s.setAttribute('data-repo', REVIEWS.repo);
+    s.setAttribute('data-repo-id', REVIEWS.repoId);
+    s.setAttribute('data-category', REVIEWS.category);
+    s.setAttribute('data-category-id', REVIEWS.categoryId);
+    s.setAttribute('data-mapping', 'specific');
+    s.setAttribute('data-term', REVIEWS.term);
+    s.setAttribute('data-strict', '0');
+    s.setAttribute('data-reactions-enabled', '1');
+    s.setAttribute('data-emit-metadata', '0');
+    s.setAttribute('data-input-position', 'top');
+    s.setAttribute('data-theme', 'light');
+    s.setAttribute('data-lang', 'en');
+    box.appendChild(s);
+    window.scrollTo(0, 0);
+  }
+
   function openNotes() {
     closeDrawer();
     if (location.hash === '#/notes') showNotesList(); else location.hash = '#/notes';
@@ -1294,6 +1426,10 @@
       showDaily();
       return;
     }
+    if (/^#\/reviews/.test(location.hash)) {
+      showReviews();
+      return;
+    }
     if (/^#\/search/.test(location.hash)) {
       showSearch('');
       $('chapnav').hidden = true;
@@ -1325,6 +1461,8 @@
     showSearch('');
   } else if (/^#\/notes/.test(location.hash)) {
     routeNotes();
+  } else if (/^#\/reviews/.test(location.hash)) {
+    showReviews();
   } else if (location.hash === '' || location.hash === '#' || /^#\/home/.test(location.hash)) {
     showHome();
   } else {
