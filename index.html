@@ -307,6 +307,15 @@
 <div id="settings" class="pop" hidden role="dialog" aria-label="Reading settings">
   <h3>Reading</h3>
   <div class="row"><label for="fontSize">Text size</label><input id="fontSize" type="range" min="15" max="26" step="1"></div>
+  <div class="row"><label for="version">Bible version</label>
+    <select id="version">
+      <option value="eth">Ethiopian</option>
+      <option value="kjv">King James (KJV)</option>
+      <option value="asv">American Standard (ASV)</option>
+      <option value="web">World English (WEB)</option>
+      <option value="darby">Darby</option>
+    </select>
+  </div>
   <div class="row"><label for="theme">Theme</label>
     <select id="theme">
       <option value="light">Light</option>
@@ -396,7 +405,7 @@
     var b = findBook(parts[0]);
     if (!b) return null;
     var c = parseInt(parts[1] || '1', 10);
-    if (!(c >= 1 && c <= b.chapters.length)) c = 1;
+    if (!(c >= 1 && c <= Math.max(chapCount(b), 1))) c = 1;
     var v = parseInt(parts[2] || '0', 10) || 0;
     return { book: b, chapter: c, verse: v };
   }
@@ -407,7 +416,39 @@
     var h = hashFor(book, chapter, verse || 0);
     if (location.hash === h) { render(); } else { location.hash = h; }
   }
-  function chapterOf(book, chapter) { return book.chapters[chapter - 1]; }
+  // ---------- Bible versions (public-domain translations, loaded on demand) ----------
+  var VERSION_NAMES = { eth: 'Ethiopian', kjv: 'King James', asv: 'American Standard', web: 'World English', darby: 'Darby' };
+  function activeVersion() { var v = store('bible.version'); return VERSION_NAMES[v] ? v : 'eth'; }
+  function versionData() { var v = activeVersion(); return v === 'eth' ? null : (window.BIBLE_VERSIONS || {})[v] || null; }
+  function versionReady() { return activeVersion() === 'eth' || !!versionData(); }
+  function loadVersion(id, done) {
+    if (id === 'eth' || (window.BIBLE_VERSIONS || {})[id]) { done(); return; }
+    var s = document.createElement('script');
+    s.src = 'versions/' + id + '.js';
+    s.onload = function () { done(); };
+    s.onerror = function () { store('bible.version', 'eth'); applySettings(); toast('Could not load ' + VERSION_NAMES[id] + '. Showing Ethiopian.'); done(); };
+    document.head.appendChild(s);
+  }
+  // number of chapters in the active version; 0 if the book is not in that version
+  function chapCount(book) {
+    var d = versionData();
+    if (!d) return book.chapters.length;
+    var arr = d[book.name];
+    return arr ? arr.length : 0;
+  }
+  function chapterOf(book, chapter) {
+    var d = versionData();
+    if (!d) return book.chapters[chapter - 1];
+    var arr = d[book.name];
+    if (!arr || !arr[chapter - 1]) return null;
+    return { num: chapter, verses: arr[chapter - 1].map(function (t, i) { return { n: i + 1, t: t }; }) };
+  }
+  // next book in the reading order that exists in the active version; step is +1 or -1
+  function bookInDirection(b, step) {
+    var i = b.index + step;
+    while (BOOKS[i] && chapCount(BOOKS[i]) === 0) i += step;
+    return BOOKS[i] || null;
+  }
 
   var current = null;   // { book, chapter, verse }
   var highlightTimer = null;
@@ -466,7 +507,16 @@
   function showReading() {
     var main = $('main');
     main.innerHTML = '';
+    if (!versionReady()) { loadVersion(activeVersion(), render); return; }
     var ch = chapterOf(current.book, current.chapter);
+    if (!ch) {
+      var miss = document.createElement('p');
+      miss.className = 'chapter-intro';
+      miss.textContent = current.book.name + ' is not in the ' + VERSION_NAMES[activeVersion()] + ' translation. Choose another book, or switch the version in Settings.';
+      main.appendChild(miss);
+      fillChapterControls();
+      return;
+    }
     var h = document.createElement('h1');
     h.className = 'chapter-title';
     h.textContent = current.book.name + ' ' + current.chapter;
@@ -500,7 +550,7 @@
       num.className = 'vn';
       num.textContent = String(v.n);
       span.appendChild(num);
-      var reds = ((window.RED_LETTERS || {})[verseKey(current.book, current.chapter, v.n)] || []).map(function (r) { return [r[0] + 1, r[1] + 1]; });
+      var reds = (activeVersion() !== 'eth' ? [] : ((window.RED_LETTERS || {})[verseKey(current.book, current.chapter, v.n)] || [])).map(function (r) { return [r[0] + 1, r[1] + 1]; });
       appendVerseText(span, ' ' + v.t + ' ', reds);
       p.appendChild(span);
     });
@@ -545,15 +595,15 @@
     var b = current.book, c = current.chapter;
     var sel = $('chapSelect');
     sel.innerHTML = '';
-    for (var i = 1; i <= b.chapters.length; i++) {
+    for (var i = 1; i <= chapCount(b); i++) {
       var o = document.createElement('option');
       o.value = i;
       o.textContent = b.name + ' ' + i;
       if (i === c) o.selected = true;
       sel.appendChild(o);
     }
-    $('btnPrev').disabled = (b.index === 0 && c === 1);
-    $('btnNext').disabled = (b.index === BOOKS.length - 1 && c === b.chapters.length);
+    $('btnNext').disabled = (!bookInDirection(b, 1) && c >= chapCount(b));
+    $('btnPrev').disabled = (!bookInDirection(b, -1) && c <= 1);
   }
 
   function prevChapter() {
@@ -561,15 +611,15 @@
     var b = current.book, c = current.chapter;
     playSound('page');
     if (c > 1) return go(b, c - 1);
-    var pb = BOOKS[b.index - 1];
-    if (pb) go(pb, pb.chapters.length);
+    var pb = bookInDirection(b, -1);
+    if (pb) go(pb, chapCount(pb));
   }
   function nextChapter() {
     if (!current || /^#\/(daily|search|notes)/.test(location.hash)) return;
     var b = current.book, c = current.chapter;
     playSound('page');
-    if (c < b.chapters.length) return go(b, c + 1);
-    var nb = BOOKS[b.index + 1];
+    if (c < chapCount(b)) return go(b, c + 1);
+    var nb = bookInDirection(b, 1);
     if (nb) go(nb, 1);
   }
 
@@ -614,11 +664,11 @@
     } else if (drawerMode === 'group') {
       $('drawerTitle').textContent = GROUP_NAMES[drawerGroup];
       $('btnBack').hidden = false;
-      BOOKS.filter(function (b) { return b.group === drawerGroup; }).forEach(function (b) {
+      BOOKS.filter(function (b) { return b.group === drawerGroup && chapCount(b) > 0; }).forEach(function (b) {
         var btn = document.createElement('button');
         btn.className = 'book-item' + (current && current.book === b ? ' current' : '');
         var name = document.createElement('span'); name.textContent = b.name;
-        var cnt = document.createElement('small'); cnt.textContent = b.chapters.length + ' ch.';
+        var cnt = document.createElement('small'); cnt.textContent = chapCount(b) + ' ch.';
         btn.appendChild(name); btn.appendChild(cnt);
         btn.addEventListener('click', function () { drawerMode = 'chapters'; drawerBook = b; renderDrawer(); });
         list.appendChild(btn);
@@ -629,7 +679,7 @@
       $('btnBack').hidden = false;
       var grid = document.createElement('div');
       grid.className = 'chap-grid';
-      for (var i = 1; i <= b.chapters.length; i++) {
+      for (var i = 1; i <= chapCount(b); i++) {
         (function (num) {
           var btn = document.createElement('button');
           btn.textContent = String(num);
@@ -675,7 +725,7 @@
     }
     var b = findBook(namePart);
     if (!b) return null;
-    if (chapter && (chapter < 1 || chapter > b.chapters.length)) return { error: b.name + ' has ' + b.chapters.length + ' chapters' };
+    if (chapter && (chapter < 1 || chapter > chapCount(b))) return { error: b.name + ' has ' + chapCount(b) + ' chapters' };
     return { book: b, chapter: chapter || 1, verse: verse || 0 };
   }
 
@@ -1390,6 +1440,7 @@
     $('fontSize').value = size;
     $('theme').value = theme;
     $('sound').value = store('bible.sound') || 'off';
+    $('version').value = activeVersion();
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--topbar-bg').trim());
   }
@@ -1460,6 +1511,14 @@
   $('btnGear').addEventListener('click', function () { $('settings').hidden = !$('settings').hidden; });
   $('fontSize').addEventListener('input', function () { store('bible.size', this.value); applySettings(); });
   $('theme').addEventListener('change', function () { store('bible.theme', this.value); applySettings(); });
+  $('version').addEventListener('change', function () {
+    var v = this.value;
+    store('bible.version', v);
+    loadVersion(v, function () {
+      applySettings();
+      if (!/^#\/(daily|search|notes|reviews|home)/.test(location.hash) && location.hash !== '' && location.hash !== '#') render();
+    });
+  });
   $('sound').addEventListener('change', function () { store('bible.sound', this.value); applySettings(); playSound(this.value); });
 
   document.addEventListener('click', function (e) {
